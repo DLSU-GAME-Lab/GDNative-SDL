@@ -11,6 +11,9 @@ public:
     ~Level_2_Scene() override = default;
 
     void onLoadResources() override;
+    void onPrepareResources() override;
+    bool areResourcesReady() const override;
+    float getLoadProgress() const override;
     void onLoadObjects() override;
     void onUnloadResources() override;
     void onUnloadObjects() override;

@@ -7,6 +7,11 @@
 // Shaders are opt-in per sprite, so a scene that never asks for one pays
 // nothing (the SPIR-V is only loaded the first time a material is requested).
 //
+// The SPIR-V shader is a resource of this manager ("shimmer", a ShaderResource), so
+// it is read and created like every other asset and shows up in the debug panel.
+// The materials are a cache kept here: they hold GPU textures, so the manager
+// listens to TextureManager and drops the materials of a texture that is unloaded.
+//
 // If the renderer is NOT a GPU renderer (creation failed / old Android device
 // without Vulkan), isSupported() is false and callers must draw plain. Nothing
 // here is ever required for the game to run.
@@ -18,10 +23,17 @@
 #include <utility>
 #include <memory>
 #include "ShaderMaterial.h"
+#include "AResourceManager.h"
 
-class ShaderManager
+class ShaderResource;
+
+class ShaderManager : public AResourceManager, private IResourceListener
 {
 public:
+    ~ShaderManager();
+
+    const char* getName() const override { return "ShaderManager"; }
+
     // Creates the renderer for a window: the GPU renderer when bUseGPU is set
     // (required for custom shaders), the normal SDL renderer otherwise or when
     // the GPU renderer can't be created. Replaces the renderer block in Runner.
@@ -51,14 +63,20 @@ public:
     // Do not cache the pointer across frames/scene loads; look it up each time.
     ShaderMaterial* getShimmerMaterial(const std::string& normalMapKey, const std::string& maskKey = "");
 
-    // TextureManager calls this right before destroying a texture, so no
-    // material keeps a dangling GPU texture.
+    // Starts reading the shimmer SPIR-V in the background, so the first material request
+    // finds the shader ready (or waits only for what is left) instead of reading the file
+    // on the main thread. Safe to call more than once; does nothing when shaders are
+    // not available. Call it when a scene that uses shimmer starts loading.
+    void prefetchShimmer(int nPriority = 0);
+
+    // Drops every material that uses this texture, so none keeps a dangling GPU
+    // texture. Called through TextureManager's unloading event (see initialize()).
     void onTextureDestroyed(SDL_Texture* pTexture);
 
 private:
     SDL_Renderer* pRenderer = nullptr;
     SDL_GPUDevice* pDevice = nullptr;      // owned by the renderer; never destroy
-    SDL_GPUShader* pShimmerShader = nullptr;
+    SDL_GPUShader* pShimmerShader = nullptr;   // owned by the "shimmer" ShaderResource
     SDL_GPUSampler* pLinearSampler = nullptr;
     SDL_Texture* pFlatNormal = nullptr;  // 1x1 (0.5, 0.5, 1.0)
     SDL_Texture* pFlatMask = nullptr;    // 1x1 white
@@ -68,6 +86,10 @@ private:
     bool            bShimmerFailed = false;   // loading failed once, not retried
     ShimmerUniforms defaultStyle;
 
+    // what createResource() gives the next shader (set by loadShimmerResources)
+    int             nPendingSamplers = 0;
+    int             nPendingUniformBuffers = 0;
+
     // one material per (normal map, mask) pair
     std::map<std::pair<SDL_Texture*, SDL_Texture*>, std::unique_ptr<ShaderMaterial>> mapShimmer;
 
@@ -75,8 +97,11 @@ private:
     bool loadShimmerResources();
     void releaseResources();
     void shutdown();
-    SDL_GPUShader* loadFragmentShader(const std::string& path, int numSamplers, int numUniformBuffers);
     ShaderMaterial* createShimmerMaterial(SDL_Texture* pNormalTexture, SDL_Texture* pMaskTexture);
+    ShaderResource* findShader(const std::string& strKey) const;
+
+    AResource* createResource(const std::string& strKey, const std::string& strPath) override;
+    void onResourceUnloading(AResourceManager* pManager, AResource* pResource) override;
 
     /* * * * * * * * * * * * * * * * * * * * *
      *       SINGLETON-RELATED CONTENT       *
@@ -85,7 +110,7 @@ private:
     static ShaderManager* P_SHARED_INSTANCE;
 
 private:
-    ShaderManager() {}
+    ShaderManager() { this->addListener(this); }   // hears its own shader being unloaded
     ShaderManager(const ShaderManager&) = delete;
     ShaderManager& operator=(const ShaderManager&) = delete;
 
@@ -94,4 +119,4 @@ public:
     static void destroy();
     static ShaderManager* getInstance();
     /* * * * * * * * * * * * * * * * * * * * */
-};
+};

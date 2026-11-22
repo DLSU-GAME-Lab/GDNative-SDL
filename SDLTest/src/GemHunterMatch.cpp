@@ -4,13 +4,13 @@
 #include "ShaderManager.h"
 #include "GameObjectManager.h"
 #include "SceneManager.h"
-#include "SceneTransitionManager.h"
 #include "FontManager.h"
 #include "AudioManager.h"
 #include "CameraManager.h"
 #include "RendererContext.h"
 #include "UIManager.h"
 #include "MetricsManager.h"
+#include "LoadingOverlay.h"
 #include "Settings.h"
 
 // scenes
@@ -95,7 +95,6 @@ void GemHunterMatch::initializeSystems(SDL_Window* pWindow, SDL_Renderer* pRende
 	ShaderManager::initialize(pRenderer);
 
 	RendererContext::initialize(pRenderer);
-	SceneTransitionManager::initialize();
 	FontManager::initialize();
 	AudioManager::initialize();
 	UIManager::initialize(pWindow, pRenderer);
@@ -120,11 +119,11 @@ void GemHunterMatch::destroySystems()
 	AudioManager::destroy();
 	UIManager::destroy();
 	ShaderManager::destroy();   // before TextureManager: materials reference textures
+	FontManager::destroy();     // its cached text textures go before the renderer does
 	TextureManager::destroy();
 	CameraManager::destroy();
 	SceneManager::destroy();
 	GameObjectManager::destroy();
-	SceneTransitionManager::destroy();
 	MetricsManager::destroy();
 	RendererContext::destroy();
 }
@@ -143,6 +142,11 @@ void GemHunterMatch::update(float fDeltaTime)
 {
 	GameObjectManager::getInstance()->update(fDeltaTime);
 	AudioManager::getInstance()->update();
-	SceneTransitionManager::getInstance()->update();
 	GameObjectManager::getInstance()->cleanUpDeletedObjects();
+}
+
+// the loading bar of a scene load that takes a while; nothing is drawn otherwise
+void GemHunterMatch::drawOverlay(SDL_Renderer* pRenderer)
+{
+	LoadingOverlay::draw(pRenderer);
 }

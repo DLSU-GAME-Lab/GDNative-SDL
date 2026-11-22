@@ -18,6 +18,7 @@ public:
 
     void onEvent(SDL_Event* pEvent) override;
     void update(float fDeltaTime) override;
+    void drawOverlay(SDL_Renderer* pRenderer) override;
 
 private:
     std::string strWindowTitle;

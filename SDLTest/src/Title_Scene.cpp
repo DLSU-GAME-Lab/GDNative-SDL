@@ -11,27 +11,64 @@
 #include "AudioManager.h"
 #include "Text.h"
 #include "Settings.h"
+#include "ResourceGroup.h"
+#include "GemManager.h"
 Title_Scene::Title_Scene()
     : AScene(SceneTag::TITLE_SCENE)
 {}
 
+// the resources of this scene, declared once: onLoadResources loads them and
+// onUnloadResources releases them, so the two lists can never drift apart
+static ResourceGroup& getResources()
+{
+    static ResourceGroup resources("Title_Scene");
+    if (resources.getItemCount() == 0)
+    {
+        // naming convention (AssetPath adds the "Assets/" prefix).
+        // The gems are "Title_Gem_*": the level scenes use "Yellow", "Blue", ... for other files,
+        // and the level group can still be loaded while this scene loads.
+        resources.addTexture("title_screen_pngs/Sprite_bg.png", "Title_Background");
+        resources.addTexture("title_screen_pngs/mermaid.png", "Mermaid");
+        resources.addTexture("title_screen_pngs/Sprite_GemHunterMatch_Logo.png", "Title_Logo");
+        resources.addTexture("gems/SP_Gem_Yellow.png", "Title_Gem_Yellow");
+        resources.addTexture("gems/SP_Gem_Blue.png", "Title_Gem_Blue");
+        resources.addTexture("gems/SP_Gem_Purple.png", "Title_Gem_Purple");
+        resources.addTexture("gems/SP_Gem_Red.png", "Title_Gem_Red");
+        resources.addTexture("gems/SP_Gem_White.png", "Title_Gem_White");
+        resources.addTexture("gems/SP_Gem_Green.png", "Title_Gem_Green");
+        resources.addTexture("title_screen_pngs/Sprite_Window.png", "Button_Container");
+        resources.addTexture("title_screen_pngs/Sprite_LevelEntry_Bg.png", "Level_Button");
+        resources.addTexture("title_screen_pngs/Background_Objects.png", "Design_BG");
+        resources.addTexture("Sprite_Bubble_Small.png", "Bubble");
+        resources.addAudio("sounds/Music/Music_Loop.wav", "Music");
+        resources.addFont("CurseCasual.ttf", 75);   // the text on the level buttons
+    }
+    return resources;
+}
+
 void Title_Scene::onLoadResources()
 {
-    // naming convention (TextureManager prefixes "Assets/")
-    TextureManager::getInstance()->load("title_screen_pngs/Sprite_bg.png", "Title_Background");
-    TextureManager::getInstance()->load("title_screen_pngs/mermaid.png", "Mermaid");
-    TextureManager::getInstance()->load("title_screen_pngs/Sprite_GemHunterMatch_Logo.png", "Title_Logo");
-    TextureManager::getInstance()->load("gems/SP_Gem_Yellow.png", "Yellow");
-    TextureManager::getInstance()->load("gems/SP_Gem_Blue.png", "Blue");
-    TextureManager::getInstance()->load("gems/SP_Gem_Purple.png", "Purple");
-    TextureManager::getInstance()->load("gems/SP_Gem_Red.png", "Red");
-    TextureManager::getInstance()->load("gems/SP_Gem_White.png", "White");
-    TextureManager::getInstance()->load("gems/SP_Gem_Green.png", "Green");
-    TextureManager::getInstance()->load("title_screen_pngs/Sprite_Window.png", "Button_Container");
-    TextureManager::getInstance()->load("title_screen_pngs/Sprite_LevelEntry_Bg.png", "Level_Button");
-    TextureManager::getInstance()->load("title_screen_pngs/Background_Objects.png", "Design_BG");
-    TextureManager::getInstance()->load("Sprite_Bubble_Small.png", "Bubble");
-    AudioManager::getInstance()->load("sounds/Music/Music_Loop.wav", "Music");
+    getResources().loadAll();
+}
+
+// the same list, loaded in the background; SceneManager waits for it before onLoadObjects()
+void Title_Scene::onPrepareResources()
+{
+    getResources().loadAsync();
+
+    // every level needs the shared gem group: warm it in the background while the title is showing,
+    // so the first level does not wait for it. It is freed again if the player never starts a level.
+    GemManager::prefetchResources();
+}
+
+bool Title_Scene::areResourcesReady() const
+{
+    return !getResources().isLoading();
+}
+
+float Title_Scene::getLoadProgress() const
+{
+    return getResources().getProgress().fFraction;
 }
 
 void Title_Scene::onLoadObjects()
@@ -53,27 +90,27 @@ void Title_Scene::onLoadObjects()
     pLogo->setIsScreenObject(true);
     GameObjectManager::getInstance()->addObject((AGameObject*)pLogo);
 
-    Sprite* pYellow = new Sprite("Yellow", "Yellow", Vector2D(34, 240), Vector2D(0.25f), -45, false);
+    Sprite* pYellow = new Sprite("Yellow", "Title_Gem_Yellow", Vector2D(34, 240), Vector2D(0.25f), -45, false);
     pYellow->setIsScreenObject(true);
     GameObjectManager::getInstance()->addObject((AGameObject*)pYellow);
 
-    Sprite* pFish = new Sprite("Blue", "Blue", Vector2D(54, 390), Vector2D(0.25f), 25.0f, false);
+    Sprite* pFish = new Sprite("Blue", "Title_Gem_Blue", Vector2D(54, 390), Vector2D(0.25f), 25.0f, false);
     pFish->setIsScreenObject(true);
     GameObjectManager::getInstance()->addObject((AGameObject*)pFish);
 
-    Sprite* pPurple = new Sprite("Purple", "Purple", Vector2D(524, 80), Vector2D(0.25f), 45.0f, false);
+    Sprite* pPurple = new Sprite("Purple", "Title_Gem_Purple", Vector2D(524, 80), Vector2D(0.25f), 45.0f, false);
     pPurple->setIsScreenObject(true);
     GameObjectManager::getInstance()->addObject((AGameObject*)pPurple);
 
-    Sprite* pRed = new Sprite("Red", "Red", Vector2D(554, 390), Vector2D(0.25f), 0.0f, false);
+    Sprite* pRed = new Sprite("Red", "Title_Gem_Red", Vector2D(554, 390), Vector2D(0.25f), 0.0f, false);
     pRed->setIsScreenObject(true);
     GameObjectManager::getInstance()->addObject((AGameObject*)pRed);
 
-    Sprite* pWhite = new Sprite("White", "White", Vector2D(84, 90), Vector2D(0.25f), 0.0f, false);
+    Sprite* pWhite = new Sprite("White", "Title_Gem_White", Vector2D(84, 90), Vector2D(0.25f), 0.0f, false);
     pWhite->setIsScreenObject(true);
     GameObjectManager::getInstance()->addObject((AGameObject*)pWhite);
 
-    Sprite* pGreen = new Sprite("Green", "Green", Vector2D(554, 270), Vector2D(0.25f), 0.0f, false);
+    Sprite* pGreen = new Sprite("Green", "Title_Gem_Green", Vector2D(554, 270), Vector2D(0.25f), 0.0f, false);
     pGreen->setIsScreenObject(true);
     GameObjectManager::getInstance()->addObject((AGameObject*)pGreen);
 
@@ -133,25 +170,12 @@ void Title_Scene::onLoadObjects()
 
 void Title_Scene::onUnloadResources()
 {
-    TextureManager::getInstance()->unload("Title_Background");
-    TextureManager::getInstance()->unload("Mermaid");
-    TextureManager::getInstance()->unload("Title_Logo");
-    TextureManager::getInstance()->unload("Yellow");
-    TextureManager::getInstance()->unload("Blue");
-    TextureManager::getInstance()->unload("Green");
-    TextureManager::getInstance()->unload("Purple");
-    TextureManager::getInstance()->unload("Red");
-    TextureManager::getInstance()->unload("White");
-    TextureManager::getInstance()->unload("Button_Container");
-    TextureManager::getInstance()->unload("Level_Button");
-    TextureManager::getInstance()->unload("Design_BG");
-    TextureManager::getInstance()->unload("Bubble");
-    FontManager::getInstance()->unloadAllFonts();
+    getResources().releaseAll();
+    GemManager::cancelPrefetch();
 }
 
 void Title_Scene::onUnloadObjects()
 {
-    AudioManager::getInstance()->unload("Music");
     // base implementation to remove all objects
     AScene::onUnloadObjects();
-}
+}

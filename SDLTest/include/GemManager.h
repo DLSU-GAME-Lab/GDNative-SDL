@@ -39,6 +39,21 @@ public:
 
     static void loadResources();
     static void unloadResources();
+
+    // the same load in the background, for the level scenes' onPrepareResources():
+    // one more user of the shared group, loaded on the workers (see ResourceGroup::useAsync).
+    // unloadResources() gives the user back, whether the load finished or was abandoned.
+    static void loadResourcesAsync();
+    static bool isLoadingResources();
+    // items of the shared group that this load has to bring in, and how many have ended
+    static void getResourcesProgress(size_t& nItems, size_t& nFinished);
+
+    // Warms the shared group while a scene that is not a level is showing (the title): loaded in the
+    // background at the lowest priority with no user, kept while that scene shows, and freed when it
+    // leaves if no level took it. Honours Settings.h (enablePrefetch, prefetchMaxProcessMB) and does
+    // nothing while the app is in the background. cancelPrefetch() is its twin for onUnloadResources().
+    static void prefetchResources();
+    static void cancelPrefetch();
     static void loadGUI();
 
     void setSelected(Gem* pGem);
@@ -89,4 +104,4 @@ public:
     static GemManager* getInstance();
     /* * * * * * * * * * * * * * * * * * * * */
 
-};
+};

@@ -42,12 +42,19 @@
 #include "AGame.h"
 #include "Settings.h"
 #include "SceneManager.h"
-#include "SceneTransitionManager.h"
 #include "UIManager.h"
 #include "MetricsManager.h"
 #include "GameObjectManager.h"
+#include "ResourceDebugPanel.h"
+#include "ResourceGroup.h"
+#include "ResourceLoader.h"
+#include "ThreadGuard.h"
+#include "AppLifecycle.h"
 #include <iostream>
 #include <streambuf>
+
+// time per frame the resource loader may spend finalizing decoded resources (D5: 4 ms at 60 fps)
+static const float FINALIZE_BUDGET_MS = 4.0f;
 
 // Constructor / Destructor: startup and teardown costs are not per-frame.
 // - Startup work: O(1) for SDL init and renderer creation, plus whatever the
@@ -81,6 +88,11 @@ Runner::Runner()
 	{
 		SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_Init failed (%s)", SDL_GetError());
 	}
+
+	// this thread is the main thread for the whole run; the loader starts its workers now
+	ThreadGuard::setMainThread();
+	ResourceLoader::initialize();
+	AppLifecycle::initialize();   // background / foreground / low memory
 
 	std::cout << "|===========================================|\n";
 	std::cout << "|----------| SDL VERSION: " <<
@@ -139,6 +151,9 @@ Runner::Runner()
 Runner::~Runner()
 {
 	SceneManager::getInstance()->unloadScene();
+	ResourceGroup::releaseIdle();   // shared groups that are still loaded
+	AppLifecycle::destroy();        // the event watch pauses the loader, so it goes first
+	ResourceLoader::destroy();      // stop the workers while the managers still exist
 
 	//destroy systems
 #if EDITOR_MODE
@@ -192,6 +207,29 @@ void Runner::run()
 		while (SDL_PollEvent(&e))
 		{
 			UIManager::getInstance()->processEvent(&e);
+
+			// F3 shows or hides the resource debug panel -> O(1)
+			if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F3 && !e.key.repeat)
+			{
+				ResourceDebugPanel::toggle();
+			}
+
+#ifndef NDEBUG
+			// debug builds: F4 sends a low-memory event, F5 toggles background / foreground, F6 a render
+			// device reset (every texture is rebuilt from its file), so the lifecycle handling
+			// (AppLifecycle) can be tried on a desktop. SDL_PushEvent reaches the event watch like a
+			// real event -> O(1)
+			if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && (e.key.key == SDLK_F4 || e.key.key == SDLK_F5 || e.key.key == SDLK_F6))
+			{
+				SDL_Event lifecycle;
+				SDL_zero(lifecycle);
+				if (e.key.key == SDLK_F4) lifecycle.type = SDL_EVENT_LOW_MEMORY;
+				else if (e.key.key == SDLK_F6) lifecycle.type = SDL_EVENT_RENDER_DEVICE_RESET;
+				else lifecycle.type = AppLifecycle::isInBackground() ? SDL_EVENT_DID_ENTER_FOREGROUND : SDL_EVENT_WILL_ENTER_BACKGROUND;
+				SDL_PushEvent(&lifecycle);
+			}
+#endif
+
 			// Editor mode input may have its own costs (dependent on editor internals)
 #if EDITOR_MODE
 			Editor::EditorModule::getInstance()->processEditorInput(&e);
@@ -208,6 +246,16 @@ void Runner::run()
 
 			case SDL_EVENT_WINDOW_RESIZED:
 				// handled by the game's onEvent, not passed on as game input
+				break;
+
+			case SDL_EVENT_WILL_ENTER_BACKGROUND:
+			case SDL_EVENT_DID_ENTER_BACKGROUND:
+			case SDL_EVENT_WILL_ENTER_FOREGROUND:
+			case SDL_EVENT_DID_ENTER_FOREGROUND:
+			case SDL_EVENT_LOW_MEMORY:
+			case SDL_EVENT_RENDER_DEVICE_RESET:
+			case SDL_EVENT_RENDER_DEVICE_LOST:
+				// handled by AppLifecycle's event watch, not game input
 				break;
 
 			default:
@@ -237,7 +285,6 @@ void Runner::run()
 
 		// ---------- UPDATE PHASE ----------
 		// GameObjectManager::update -> typically O(G)
-		// SceneTransitionManager::update -> O(1)
 		// If update contains collision checks, pathfinding, or nested loops, costs escalate
 #if EDITOR_MODE
 		Editor::EditorModule::getInstance()->updateGameObjects(fDeltaTime);
@@ -250,14 +297,24 @@ void Runner::run()
 		MetricsManager::getInstance()->markInputHandled();
 		MetricsManager::getInstance()->update();
 
+		// ---------- APP LIFECYCLE ----------
+		// frees the idle shared groups after a low-memory event -> O(1) when there is none
+		AppLifecycle::update();
+
+		// ---------- RESOURCE LOADER ----------
+		// finalizes the resources the workers have decoded, within the frame budget
+		// Complexity: O(1) when nothing is waiting, otherwise O(J) for the J jobs finished
+		// since the last frame, cut off by the budget (at least one per frame)
+		ResourceLoader::getInstance()->update(FINALIZE_BUDGET_MS);
+
 		// ---------- RENDER PHASE ----------
 		// GameObjectManager::draw -> loops over R renderable objects => O(R)
 		// ImGui rendering: NewFrame() O(1), Metrics draw O(M), RenderDrawData O(I)
 		this->render();
 
 		// scene loading check -> O(1)
-		// scene loading now handled safely after transition
-		if (!SceneTransitionManager::getInstance()->isTransitioning())
+		// a pending scene load starts here, after rendering, once the game allows it
+		if (this->pGame->canLoadScene())
 			SceneManager::getInstance()->checkLoadScene();
 
 		// frame delay / sleep -> O(1) (affects timing, not algorithmic complexity)
@@ -275,9 +332,8 @@ void Runner::processEvents(SDL_Event* eEvent)
 }
 
 // update: delegates to the game's update (GameObjectManager::update, audio,
-// SceneTransitionManager::update, clean up of deleted objects)
+// clean up of deleted objects)
 // - GameObjectManager::update is O(G) per call (one update per object).
-// - SceneTransitionManager::update is O(1) per call.
 // - If updates include pairwise operations (e.g., naive collisions), update
 // can become O(G^2). Thus as G grows, update cost may transition from
 // linear to quadratic depending on object internals.
@@ -306,10 +362,11 @@ void Runner::render()
 	Editor::EditorModule::getInstance()->drawEditor(this->pRenderer); // editor draw cost
 #endif
 
-	// draw fade/transition overlay last
-	SceneTransitionManager::getInstance()->draw(this->pRenderer); // O(1)
+	// draw the game's overlay (fade, loading screen) last; empty by default
+	this->pGame->drawOverlay(this->pRenderer); // O(1) when empty
 
 	MetricsManager::getInstance()->drawGUI();
+	ResourceDebugPanel::draw(); // O(K) over the resources shown, nothing while hidden
 	UIManager::getInstance()->drawAllUI(this->pRenderer);
 
 	MetricsManager::getInstance()->beginGPUFrame();

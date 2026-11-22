@@ -10,20 +10,51 @@
 #include "StoreManager.h"
 #include "GUIUtils.h"
 #include "StoreGUI.h"
+#include "ResourceGroup.h"
 
 Level_3_Scene::Level_3_Scene() :AScene(SceneTag::LEVEL_3_SCENE)
 {}
 
+// the resources of this level only; what the three levels have in common is in
+// GemManager's shared group
+static ResourceGroup& getResources()
+{
+	static ResourceGroup resources("Level_3_Scene");
+	if (resources.getItemCount() == 0)
+	{
+		resources.addTexture("levels/Level_3.png", "Level_Container");
+	}
+	return resources;
+}
+
 void Level_3_Scene::onLoadResources()
 {
-	TextureManager::getInstance()->load("levels/Level_3.png", "Level_Container");
-	FontManager::getInstance()->loadFont("CurseCasual.ttf", "Curse45", 45);
+	getResources().loadAll();
 	GemManager::loadResources();
+}
 
-	TextureManager::getInstance()->load("gems/SP_Gem_Red.png", "SP_Gem_Red");
-	TextureManager::getInstance()->load("gems/SP_Gem_Blue.png", "SP_Gem_Blue");
-	TextureManager::getInstance()->load("gems/SP_Gem_Purple.png", "SP_Gem_Purple");
-	TextureManager::getInstance()->load("gems/SP_Gem_White.png", "SP_Gem_White");
+// the same two groups, loaded in the background; SceneManager waits for both before onLoadObjects()
+void Level_3_Scene::onPrepareResources()
+{
+	getResources().loadAsync();
+	GemManager::loadResourcesAsync();
+}
+
+bool Level_3_Scene::areResourcesReady() const
+{
+	return !getResources().isLoading() && !GemManager::isLoadingResources();
+}
+
+// the level picture and the shared gem group as one bar: items that have ended out of items to load
+float Level_3_Scene::getLoadProgress() const
+{
+	ResourceGroup::Progress own = getResources().getProgress();
+	size_t nSharedItems = 0;
+	size_t nSharedFinished = 0;
+	GemManager::getResourcesProgress(nSharedItems, nSharedFinished);
+
+	size_t nTotal = own.nItems + nSharedItems;
+	return nTotal > 0 ? (float)(own.nFinished + nSharedFinished) / (float)nTotal : 1.0f;
 }
 
 void Level_3_Scene::onLoadObjects()
@@ -81,13 +112,8 @@ void Level_3_Scene::onLoadObjects()
 
 void Level_3_Scene::onUnloadResources()
 {
-	TextureManager::getInstance()->unload("SP_Gem_Red");
-	TextureManager::getInstance()->unload("SP_Gem_Blue");
-	TextureManager::getInstance()->unload("SP_Gem_Purple");
-	TextureManager::getInstance()->unload("SP_Gem_White");
-
+	getResources().releaseAll();
 	GemManager::unloadResources();
-	FontManager::getInstance()->unloadAllFonts();
 }
 
 void Level_3_Scene::onUnloadObjects()
@@ -134,4 +160,4 @@ void Level_3_Scene::loadGUI()
 	pEndScreen->setIsScreenObject(true);
 	pEndScreen->setEnabled(false);
 	GameObjectManager::getInstance()->addObject(pEndScreen);
-}
+}

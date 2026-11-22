@@ -76,6 +76,18 @@
     <Filter Include="Singleton\Shaders">
       <UniqueIdentifier>{ca5a0745-e774-4dde-becb-dea3f1d8e922}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Singleton\Resources">
+      <UniqueIdentifier>{4ebc4b3e-2e48-4872-8957-f65442a82eea}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Singleton\Textures">
+      <UniqueIdentifier>{b801691e-a5c5-4b9d-bc04-843fff5b91c4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Singleton\Fonts">
+      <UniqueIdentifier>{29bf8f4f-1425-46b7-83ce-6052577c6ab1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Singleton\DataAsset">
+      <UniqueIdentifier>{24a099a3-ba2a-46df-acc7-50b1d95da173}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\Runner.cpp">
@@ -85,9 +97,6 @@
       <Filter>Main</Filter>
     </ClCompile>
     <ClCompile Include="src\GameObjectManager.cpp">
-      <Filter>Singleton</Filter>
-    </ClCompile>
-    <ClCompile Include="src\TextureManager.cpp">
       <Filter>Singleton</Filter>
     </ClCompile>
     <ClCompile Include="src\AComponent.cpp">
@@ -161,9 +170,6 @@
     </ClCompile>
     <ClCompile Include="src\SpriteRenderer.cpp">
       <Filter>Component\Renderer</Filter>
-    </ClCompile>
-    <ClCompile Include="src\FontManager.cpp">
-      <Filter>Singleton</Filter>
     </ClCompile>
     <ClCompile Include="src\EventBroadcaster.cpp">
       <Filter>System</Filter>
@@ -342,15 +348,81 @@
     <ClCompile Include="src\GemHunterMatch.cpp">
       <Filter>Main</Filter>
     </ClCompile>
+    <ClCompile Include="src\AResource.cpp">
+      <Filter>Singleton\Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="src\AResourceManager.cpp">
+      <Filter>Singleton\Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="src\AssetPath.cpp">
+      <Filter>Singleton\Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ResourceCoreTest.cpp">
+      <Filter>Singleton\Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ResourceDebugPanel.cpp">
+      <Filter>Singleton\Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="src\TextureManager.cpp">
+      <Filter>Singleton\Textures</Filter>
+    </ClCompile>
+    <ClCompile Include="src\TextureResource.cpp">
+      <Filter>Singleton\Textures</Filter>
+    </ClCompile>
+    <ClCompile Include="src\FontManager.cpp">
+      <Filter>Singleton\Fonts</Filter>
+    </ClCompile>
+    <ClCompile Include="src\FontResource.cpp">
+      <Filter>Singleton\Fonts</Filter>
+    </ClCompile>
+    <ClCompile Include="src\DataAssetManager.cpp">
+      <Filter>Singleton\DataAsset</Filter>
+    </ClCompile>
+    <ClCompile Include="src\DataAssetResource.cpp">
+      <Filter>Singleton\DataAsset</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ShaderResource.cpp">
+      <Filter>Singleton\Shaders</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ResourceGroup.cpp">
+      <Filter>Singleton\Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ResourceLoader.cpp">
+      <Filter>Singleton\Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ResourceLoaderTest.cpp">
+      <Filter>Singleton\Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ThreadGuard.cpp">
+      <Filter>Main</Filter>
+    </ClCompile>
+    <ClCompile Include="src\AsyncLoadTest.cpp">
+      <Filter>Singleton\Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="src\LoadingOverlay.cpp">
+      <Filter>Main</Filter>
+    </ClCompile>
+    <ClCompile Include="src\AppLifecycle.cpp">
+      <Filter>Main</Filter>
+    </ClCompile>
+    <ClCompile Include="src\DeviceResetTest.cpp">
+      <Filter>Main</Filter>
+    </ClCompile>
+    <ClCompile Include="src\TextCache.cpp">
+      <Filter>Singleton\Fonts</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ResourceStats.cpp">
+      <Filter>Singleton\Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="src\TextCacheTest.cpp">
+      <Filter>Singleton\Fonts</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\Runner.h">
       <Filter>Main</Filter>
     </ClInclude>
     <ClInclude Include="include\GameObjectManager.h">
-      <Filter>Singleton</Filter>
-    </ClInclude>
-    <ClInclude Include="include\TextureManager.h">
       <Filter>Singleton</Filter>
     </ClInclude>
     <ClInclude Include="include\AComponent.h">
@@ -439,9 +511,6 @@
     </ClInclude>
     <ClInclude Include="include\SpriteRenderer.h">
       <Filter>Component\Renderer</Filter>
-    </ClInclude>
-    <ClInclude Include="include\FontManager.h">
-      <Filter>Singleton</Filter>
     </ClInclude>
     <ClInclude Include="include\EventBroadcaster.h">
       <Filter>System</Filter>
@@ -679,6 +748,69 @@
     </ClInclude>
     <ClInclude Include="include\GemHunterMatch.h">
       <Filter>Main</Filter>
+    </ClInclude>
+    <ClInclude Include="include\AssetTimer.h">
+      <Filter>Main</Filter>
+    </ClInclude>
+    <ClInclude Include="include\AResource.h">
+      <Filter>Singleton\Resources</Filter>
+    </ClInclude>
+    <ClInclude Include="include\AResourceManager.h">
+      <Filter>Singleton\Resources</Filter>
+    </ClInclude>
+    <ClInclude Include="include\AssetPath.h">
+      <Filter>Singleton\Resources</Filter>
+    </ClInclude>
+    <ClInclude Include="include\IResourceListener.h">
+      <Filter>Singleton\Resources</Filter>
+    </ClInclude>
+    <ClInclude Include="include\ResourceDebugPanel.h">
+      <Filter>Singleton\Resources</Filter>
+    </ClInclude>
+    <ClInclude Include="include\TextureManager.h">
+      <Filter>Singleton\Textures</Filter>
+    </ClInclude>
+    <ClInclude Include="include\TextureResource.h">
+      <Filter>Singleton\Textures</Filter>
+    </ClInclude>
+    <ClInclude Include="include\FontManager.h">
+      <Filter>Singleton\Fonts</Filter>
+    </ClInclude>
+    <ClInclude Include="include\FontResource.h">
+      <Filter>Singleton\Fonts</Filter>
+    </ClInclude>
+    <ClInclude Include="include\DataAssetManager.h">
+      <Filter>Singleton\DataAsset</Filter>
+    </ClInclude>
+    <ClInclude Include="include\DataAssetResource.h">
+      <Filter>Singleton\DataAsset</Filter>
+    </ClInclude>
+    <ClInclude Include="include\ShaderResource.h">
+      <Filter>Singleton\Shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="include\ResourceGroup.h">
+      <Filter>Singleton\Resources</Filter>
+    </ClInclude>
+    <ClInclude Include="include\ResourceLoader.h">
+      <Filter>Singleton\Resources</Filter>
+    </ClInclude>
+    <ClInclude Include="include\ThreadGuard.h">
+      <Filter>Main</Filter>
+    </ClInclude>
+    <ClInclude Include="include\LoadingOverlay.h">
+      <Filter>Main</Filter>
+    </ClInclude>
+    <ClInclude Include="include\AppLifecycle.h">
+      <Filter>Main</Filter>
+    </ClInclude>
+    <ClInclude Include="include\TextCache.h">
+      <Filter>Singleton\Fonts</Filter>
+    </ClInclude>
+    <ClInclude Include="include\ResourceStats.h">
+      <Filter>Singleton\Resources</Filter>
+    </ClInclude>
+    <ClInclude Include="include\ADataAsset.h">
+      <Filter>Singleton\DataAsset</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AudioPlayer.h"
+#include "AResourceManager.h"
 #include <SDL3_mixer/SDL_mixer.h>
 #include <string>
 #include <vector>
@@ -10,15 +11,14 @@
 // ---------------------------------------------------------------------------
 // AudioManager
 // Owns the SDL_mixer mixer (one audio device for the whole game), the loaded
-// clips and the players that are currently playing.
+// clips and the players that are currently playing. The clips are resources of
+// AResourceManager (registry, reference counts, unload events); the manager
+// listens to its own unloading event to stop the players of a clip first.
 // ---------------------------------------------------------------------------
-class AudioManager
+class AudioManager : public AResourceManager, private IResourceListener
 {
 private:
     MIX_Mixer* pMixer;
-
-    std::vector<AudioClip*> vecAudioClip;
-    std::unordered_map<std::string, AudioClip*> mapAudioClip;
 
     std::vector<AudioPlayer*> vecPlaying;
     std::unordered_map<std::string, AudioPlayer*> mapPlaying;
@@ -28,7 +28,12 @@ private:
     std::vector<AudioPlayer*> vecToDestroy;
 
 public:
-    void load(std::string strPath, std::string strName);
+    const char* getName() const override { return "AudioManager"; }
+
+    // true when the clip is available; a key that is already loaded only gets
+    // another reference
+    bool load(std::string strPath, std::string strName);
+    // forced, whatever the reference count says (as before)
     void unload(std::string strName);
 	AudioClip* getAudioClip(std::string strName);
 
@@ -63,12 +68,16 @@ private:
 private:
     AudioManager();
     ~AudioManager();
-    AudioManager(const AudioManager&) {};
-    AudioManager& operator=(const AudioManager&) { return *this; }
+    AudioManager(const AudioManager&) = delete;
+    AudioManager& operator=(const AudioManager&) = delete;
+
+    AResource* createResource(const std::string& strKey, const std::string& strPath) override;
+    void onResourceUnloading(AResourceManager* pManager, AResource* pResource) override;
 
 public:
     static void initialize();
     static void destroy();
-    static AudioManager* getInstance();
+    static AudioManager* getInstance();   // creates the manager when there is none
+    static bool hasInstance() { return P_SHARED_INSTANCE != NULL; }
     /* * * * * * * * * * * * * * * * * * * * */
 };

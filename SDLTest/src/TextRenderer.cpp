@@ -1,15 +1,19 @@
 #include "TextRenderer.h"
 #include "CameraManager.h"
 #include "Camera.h"
+#include "TextureManager.h"
 #include <algorithm>
 
 TextRenderer::TextRenderer() :ARenderer("TextRenderer")
 {
-    this->strFontType = "lazy";
+    this->strFontFile = "";
+    this->strFontKey = "";
     this->nFontSize = 12;
     this->strText = "";
+    this->bDirty = false;
 
     this->pTexture = NULL;
+    this->nCacheHandle = 0;
     this->pRenderer = RendererContext::getInstance()->getRenderer();
     this->flipX = false;
     this->flipY = false;
@@ -20,6 +24,7 @@ TextRenderer::TextRenderer() :ARenderer("TextRenderer")
     this->bCropEnabled = false;
     this->fScrollOffset = 0.f;
     this->fViewHeight = 0.f;
+    this->nTextureEpoch = TextureManager::getEpoch();
 
     //SDL_Point anchor = { texW / 2,texH / 2 };
     mDestRect.x = 0;
@@ -30,11 +35,20 @@ TextRenderer::TextRenderer() :ARenderer("TextRenderer")
 
 TextRenderer::~TextRenderer()
 {
-    if (pTexture)
+    this->releaseTexture();
+}
+
+// releaseTexture: the texture belongs to the cache, which keeps it for a while in case the same text comes back
+void TextRenderer::releaseTexture()
+{
+    if (this->nCacheHandle != 0)
     {
-        SDL_DestroyTexture(pTexture);
-        pTexture = NULL;
+        FontManager* pFonts = FontManager::getInstance();
+        if (pFonts) pFonts->releaseText(this->nCacheHandle);
     }
+
+    this->nCacheHandle = 0;
+    this->pTexture = NULL;
 }
 void TextRenderer::initialize()
 {
@@ -54,6 +68,17 @@ void TextRenderer::initialize()
 }
 void TextRenderer::perform()
 {
+    // after a render device reset the text texture is gone: rasterize it again (the old one is
+    // destroyed by refresh). One integer compare per frame otherwise.
+    if (this->nTextureEpoch != TextureManager::getEpoch())
+    {
+        this->nTextureEpoch = TextureManager::getEpoch();
+        this->refresh(true);
+    }
+
+    // the text, font or size changed since the last frame
+    if (this->bDirty) this->refresh();
+
     AGameObject* owner = this->getOwner();
     Camera* pCam = CameraManager::getInstance()->getCurrentCamera();
     SDL_FRect srcRect = {};
@@ -144,23 +169,55 @@ void TextRenderer::drawWidget()
 
 }
 
-void TextRenderer::loadFromText(std::string fontType, int nFontSize, std::string strText, SDL_Color textColor)
+void TextRenderer::setText(const std::string& strText)
 {
-    this->strFontType = fontType;
-    this->nFontSize = nFontSize;
+    // the same text only needs a new texture if there is none yet (for example after a failed load)
+    if (strText != this->strText || (this->pTexture == NULL && !strText.empty())) this->bDirty = true;
     this->strText = strText;
+}
 
-    // rasterized in white, the renderer color tints it in perform so the color is not applied twice
-    this->setColor(textColor);
-    SDL_Color white = { 255, 255, 255, 255 };
-    SDL_Texture* newTex = FontManager::getInstance()->createTextTexture(this->pRenderer, fontType, nFontSize, strText, white);
+void TextRenderer::setFont(const std::string& strFont)
+{
+    if (strFont == this->strFontFile) return;
 
-    // replace old texture if any
-    if (this->pTexture)
+    this->strFontFile = strFont;
+    this->strFontKey = FontManager::getFontKey(strFont);
+    this->bDirty = true;
+}
+
+void TextRenderer::setFontSize(int nFontSize)
+{
+    if (nFontSize == this->nFontSize) return;
+
+    this->nFontSize = nFontSize;
+    this->bDirty = true;
+}
+
+// refresh: takes the white texture of the text from FontManager's text cache (it is rasterized on the first
+// request only) and gives the old one back. The renderer color tints it in perform, so changing the color
+// never needs this. The font is loaded on first use, and a size that is not open yet is added.
+void TextRenderer::refresh(bool bForce)
+{
+    if (!this->bDirty && !bForce) return;
+    this->bDirty = false;
+
+    SDL_Texture* newTex = NULL;
+    TextCache::Handle nNewHandle = 0;
+    if (!this->strText.empty())
     {
-        SDL_DestroyTexture(this->pTexture);
-        this->pTexture = nullptr;
+        FontManager* pFonts = FontManager::getInstance();
+        if (this->strFontKey.empty())
+        {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "[TextRenderer] no font set for the text '%s'", this->strText.c_str());
+        }
+        else if (pFonts->loadFont(this->strFontFile, this->strFontKey, this->nFontSize))
+        {
+            nNewHandle = pFonts->acquireText(this->pRenderer, this->strFontKey, this->nFontSize, this->strText, &newTex);
+        }
     }
+
+    // the new texture is taken before the old one is given back, so the same text costs nothing
+    this->releaseTexture();
 
     if (!newTex)
     {
@@ -169,6 +226,7 @@ void TextRenderer::loadFromText(std::string fontType, int nFontSize, std::string
     }
 
     this->pTexture = newTex;
+    this->nCacheHandle = nNewHandle;
 
     float fw = 0.0f, fh = 0.0f;
     if (SDL_GetTextureSize(pTexture, &fw, &fh))
@@ -180,11 +238,27 @@ void TextRenderer::loadFromText(std::string fontType, int nFontSize, std::string
     if (mDestRect.h <= 0) mDestRect.h = this->texSize.y;
 }
 
+Vector2D TextRenderer::getTextSize()
+{
+    this->refresh();
+    return this->texSize;
+}
+
+void TextRenderer::loadFromText(std::string fontType, int nFontSize, std::string strText, SDL_Color textColor)
+{
+    this->setFont(fontType);
+    this->setFontSize(nFontSize);
+    this->setText(strText);
+    this->setColor(textColor);
+    this->refresh(true);
+}
+
 void TextRenderer::resetText()
 {
+    this->bDirty = false;
     if (this->pTexture == NULL) return;
-    SDL_DestroyTexture(this->pTexture);
-    this->pTexture = nullptr;
+    this->releaseTexture();
+    this->texSize = Vector2D(0.0f, 0.0f);
 }
 
 void TextRenderer::onAttach()
@@ -193,6 +267,7 @@ void TextRenderer::onAttach()
 }
 float TextRenderer::getTextHeight()
 {
+    this->refresh();
     return this->mDestRect.h;
 }
 void TextRenderer::setCropEnabled(bool bCropEnabled)
@@ -225,4 +300,4 @@ void TextRenderer::setViewHeight(float fViewHeight)
 float TextRenderer::getViewHeight()
 {
     return this->fViewHeight;
-}
+}

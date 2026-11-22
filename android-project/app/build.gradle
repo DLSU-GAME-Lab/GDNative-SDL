@@ -3,34 +3,7 @@ plugins {
 }
 
 android {
-    // Generate asset_manifest.txt from external assets folder (Groovy / Gradle)
-    def externalAssetsDir = file("${projectDir}/../../SDLTest/assets")
-    def generatedManifest = file("${projectDir}/../../SDLTest/assets/asset_manifest.txt")
-
-    tasks.register("generateAssetManifest") {
-        // tell Gradle this task produces the manifest file (helps incremental build)
-        outputs.file(generatedManifest)
-
-        doLast {
-            if (!externalAssetsDir.exists()) {
-                println "generateAssetManifest: external assets directory not found: ${externalAssetsDir}"
-                return
-            }
-            generatedManifest.parentFile.mkdirs()
-            generatedManifest.withWriter('UTF-8') { writer ->
-                externalAssetsDir.eachFileRecurse { f ->
-                    if (f.isFile()) {
-                        def rel = externalAssetsDir.toPath().relativize(f.toPath()).toString().replace('\\','/')
-                        writer.println(rel)
-                    }
-                }
-            }
-            println "Generated asset manifest: ${generatedManifest}"
-        }
-    }
-
     tasks.register("copyAssetsToMain") {
-        dependsOn("generateAssetManifest")
         doLast {
             // Copy all assets from SDLTest/assets to src/main/assets
             def externalAssets = file("${projectDir}/../../SDLTest/assets")
@@ -112,13 +85,6 @@ android {
     }
     lint {
         abortOnError false
-    }
-
-    // Ensure asset_manifest.txt is generated BEFORE mergeAssets
-    applicationVariants.all { variant ->
-        variant.mergeAssetsProvider.configure {
-            dependsOn("generateAssetManifest")
-        }
     }
 
 }

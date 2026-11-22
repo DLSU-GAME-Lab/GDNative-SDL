@@ -1,5 +1,6 @@
 // MetricsManager.cpp
 #include "MetricsManager.h"
+#include "Settings.h"
 #include "imgui.h"
 #include <iostream>
 #include <sstream>
@@ -53,7 +54,8 @@ static inline unsigned long long FileTimeToULL(const FILETIME& ft) {
 void MetricsManager::initialize() {
     if (!P_SHARED_INSTANCE) {
         P_SHARED_INSTANCE = new MetricsManager();
-        std::cout << "[MetricsManager] Initialized." << std::endl;
+        P_SHARED_INSTANCE->bEnabled = enableMetrics;
+        std::cout << "[MetricsManager] Initialized" << (enableMetrics ? "." : " (disabled in Settings.h).") << std::endl;
 
         // QPC init
         LARGE_INTEGER freq;
@@ -78,7 +80,7 @@ void MetricsManager::initialize() {
 void MetricsManager::destroy() {
     if (P_SHARED_INSTANCE) {
         // flush any buffered per-frame rows before tearing down
-        P_SHARED_INSTANCE->flushToDisk(P_SHARED_INSTANCE->csvFilename);
+        if (P_SHARED_INSTANCE->bEnabled) P_SHARED_INSTANCE->flushToDisk(P_SHARED_INSTANCE->csvFilename);
         delete P_SHARED_INSTANCE;
         P_SHARED_INSTANCE = nullptr;
         std::cout << "[MetricsManager] Destroyed." << std::endl;
@@ -89,8 +91,26 @@ MetricsManager* MetricsManager::getInstance() {
     return P_SHARED_INSTANCE;
 }
 
+/* ---------------- On / off ---------------- */
+void MetricsManager::setEnabled(bool bNewEnabled) {
+    if (bNewEnabled == bEnabled) return;
+
+    if (!bNewEnabled && !frameLog.empty()) flushToDisk(csvFilename);
+    bEnabled = bNewEnabled;
+
+    if (bEnabled) {
+        // start the timing afresh, so the time spent off is not one huge frame
+        QueryPerformanceCounter(&qpcLastFrameTime);
+        gpuFrameTimingActive = false;
+        cpuInitialized = false;
+        lastResourceSampleMs = 0;
+    }
+}
+
 /* ---------------- Main update ---------------- */
 void MetricsManager::update() {
+    if (!bEnabled) return;
+
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
 
@@ -162,6 +182,7 @@ void MetricsManager::update() {
     avgFPS = (historyCount > 0) ? (sum / historyCount) : fps;
 
     // --- buffer this frame's row for CSV export ---
+    sampleResources();
     appendFrameRecord();
 
     qpcLastFrameTime = now;
@@ -169,6 +190,7 @@ void MetricsManager::update() {
 
 /* ---------------- Logging & GUI ---------------- */
 void MetricsManager::logMetrics() {
+    if (!bEnabled) return;
     std::cout << "[Metrics] FPS=" << fps
         << " | AvgFPS=" << avgFPS
         << " | MinFPS=" << minFPS
@@ -181,6 +203,8 @@ void MetricsManager::logMetrics() {
 }
 
 void MetricsManager::drawGUI() {
+    if (!bEnabled) return;
+
     ImGui::Begin("Performance Metrics");
 
     ImGui::Checkbox("Show FPS", &showFPS);
@@ -189,6 +213,7 @@ void MetricsManager::drawGUI() {
     ImGui::Checkbox("Show GPU", &showGPU);
     ImGui::Checkbox("Show Input Lag", &showInputLag);
     ImGui::Checkbox("Show Load Time", &showLoadTime);
+    ImGui::Checkbox("Show Resources", &showResources);
 
     if (ImGui::BeginTabBar("MetricsTabs")) {
         if (showFPS && ImGui::BeginTabItem("FPS")) {
@@ -228,6 +253,11 @@ void MetricsManager::drawGUI() {
             ImGui::EndTabItem();
         }
 
+        if (showResources && ImGui::BeginTabItem("Resources")) {
+            drawResourcesTab();
+            ImGui::EndTabItem();
+        }
+
         ImGui::EndTabBar();
     }
 
@@ -256,6 +286,9 @@ void MetricsManager::appendFrameRecord() {
     rec.fileMB = memFileBytes / 1024.0 / 1024.0;
     rec.shmemMB = memShmemBytes / 1024.0 / 1024.0;
     rec.nativeHeapMB = memNativeHeapBytes / 1024.0 / 1024.0;
+    rec.resources = resourceSample;
+    rec.sceneLoading = bSceneLoading;
+    rec.loadTimeSec = loadTimeSec;
 
     frameLog.push_back(rec);
 
@@ -291,7 +324,8 @@ void MetricsManager::flushToDisk(const std::string& filename) {
     }
 
     if (needsHeader) {
-        out << "Frame,TimeSec,FPS,AvgFPS,MinFPS,MaxFPS,CPUFrameTimeMs,GPUFrameTimeMs,CPUUsagePercent,MemoryMB,AnonMB,FileMB,ShmemMB,NativeHeapMB,RssMB\n";
+        out << "Frame,TimeSec,FPS,AvgFPS,MinFPS,MaxFPS,CPUFrameTimeMs,GPUFrameTimeMs,CPUUsagePercent,MemoryMB,AnonMB,FileMB,ShmemMB,NativeHeapMB,RssMB"
+            << ResourceStats::csvColumns() << ",SceneLoading,LoadTimeSec\n";
         csvHeaderWritten = true;
     }
 
@@ -300,7 +334,9 @@ void MetricsManager::flushToDisk(const std::string& filename) {
         out << r.frameIndex << "," << r.timeSec << "," << r.fps << "," << r.avgFPS << ","
             << r.minFPS << "," << r.maxFPS << "," << r.cpuFrameTimeMs << "," << r.gpuFrameTimeMs
             << "," << r.cpuUsagePercent << "," << r.memoryMB << "," << r.anonMB << "," << r.fileMB
-            << "," << r.shmemMB << "," << r.nativeHeapMB << "," << r.rssMB << "\n";
+            << "," << r.shmemMB << "," << r.nativeHeapMB << "," << r.rssMB;
+        ResourceStats::writeCsv(out, r.resources);
+        out << "," << (r.sceneLoading ? 1 : 0) << "," << r.loadTimeSec << "\n";
     }
 
     out.close();
@@ -309,6 +345,7 @@ void MetricsManager::flushToDisk(const std::string& filename) {
 }
 
 void MetricsManager::exportCSV(const std::string& filename) {
+    if (!bEnabled) return;
     if (!filename.empty()) { csvFilename = filename; csvHeaderWritten = false; }
     nextFlushRetryFrame = 0; // explicit export always tries immediately
     flushToDisk(csvFilename);
@@ -316,6 +353,7 @@ void MetricsManager::exportCSV(const std::string& filename) {
 
 // GPU frame time (present-call timing proxy - see header comment for what this measures)
 void MetricsManager::beginGPUFrame() {
+    if (!bEnabled) return;
     QueryPerformanceCounter(&qpcGpuFrameStart);
     gpuFrameTimingActive = true;
 }
@@ -329,21 +367,27 @@ void MetricsManager::endGPUFrame() {
 
 // Load time
 void MetricsManager::startLoadTimer() {
+    if (!bEnabled) return;
     QueryPerformanceCounter(&loadStart);
+    bSceneLoading = true;
 }
 void MetricsManager::endLoadTimer() {
+    if (!bEnabled) return;
     LARGE_INTEGER end;
     QueryPerformanceCounter(&end);
     loadTimeSec = double(end.QuadPart - loadStart.QuadPart) / qpcFrequency;
+    bSceneLoading = false;
 }
 
 // Input lag
 void MetricsManager::recordInputEvent() {
+    if (!bEnabled) return;
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     inputTimestamp = now.QuadPart;
 }
 void MetricsManager::markInputHandled() {
+    if (!bEnabled) return;
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     if (inputTimestamp != 0) {
@@ -374,13 +418,14 @@ MetricsManager::~MetricsManager() {}
 void MetricsManager::initialize() {
     if (!P_SHARED_INSTANCE) {
         P_SHARED_INSTANCE = new MetricsManager();
+        P_SHARED_INSTANCE->bEnabled = enableMetrics;
     }
 }
 
 void MetricsManager::destroy() {
     if (P_SHARED_INSTANCE) {
         // flush any buffered per-frame rows before tearing down
-        P_SHARED_INSTANCE->flushToDisk(P_SHARED_INSTANCE->csvFilename);
+        if (P_SHARED_INSTANCE->bEnabled) P_SHARED_INSTANCE->flushToDisk(P_SHARED_INSTANCE->csvFilename);
         delete P_SHARED_INSTANCE;
         P_SHARED_INSTANCE = nullptr;
     }
@@ -393,6 +438,7 @@ MetricsManager* MetricsManager::getInstance() {
 
 // GPU frame time (present-call timing proxy - see header comment for what this measures)
 void MetricsManager::beginGPUFrame() {
+    if (!bEnabled) return;
     gpuFrameStart = steady_clock::now();
     gpuFrameTimingActive = true;
 }
@@ -404,19 +450,25 @@ void MetricsManager::endGPUFrame() {
 }
 
 void MetricsManager::startLoadTimer() {
+    if (!bEnabled) return;
     loadStart = steady_clock::now();
+    bSceneLoading = true;
 }
 
 void MetricsManager::endLoadTimer() {
+    if (!bEnabled) return;
     auto now = steady_clock::now();
     loadTimeSec = duration<double>(now - loadStart).count();
+    bSceneLoading = false;
 }
 
 void MetricsManager::recordInputEvent() {
+    if (!bEnabled) return;
     inputTimestamp = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
 void MetricsManager::markInputHandled() {
+    if (!bEnabled) return;
     long long nowMs = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
     inputLagMs = (nowMs > inputTimestamp) ? double(nowMs - inputTimestamp) : 0.0;
     inputTimestamp = 0;
@@ -488,8 +540,26 @@ void MetricsManager::updateProcessCpuAndMemory() {
     }
 }
 
+void MetricsManager::setEnabled(bool bNewEnabled) {
+    std::lock_guard<std::mutex> lock(mtx);
+    if (bNewEnabled == bEnabled) return;
+
+    if (!bNewEnabled && !frameLog.empty()) flushToDisk(csvFilename);
+    bEnabled = bNewEnabled;
+
+    if (bEnabled) {
+        // start the timing afresh, so the time spent off is not one huge frame
+        lastFrameTime = steady_clock::now();
+        gpuFrameTimingActive = false;
+        cpuInitialized = false;
+        procSampledOnce = false;
+        lastResourceSampleMs = 0;
+    }
+}
+
 void MetricsManager::update() {
     std::lock_guard<std::mutex> lock(mtx);
+    if (!bEnabled) return;
 
     auto now = steady_clock::now();
     double dt = duration<double>(now - lastFrameTime).count();
@@ -527,12 +597,14 @@ void MetricsManager::update() {
     avgFPS = (historyCount > 0) ? (sum / historyCount) : fps;
 
     // --- buffer this frame's row for CSV export ---
+    sampleResources();
     appendFrameRecord();
 
     lastFrameTime = now;
 }
 
 void MetricsManager::logMetrics() {
+    if (!bEnabled) return;
     std::ostringstream oss;
     oss << "[Metrics] FPS: " << std::fixed << std::setprecision(2) << fps
         << " avg: " << avgFPS
@@ -546,6 +618,8 @@ void MetricsManager::logMetrics() {
 }
 
 void MetricsManager::drawGUI() {
+    if (!bEnabled) return;
+
     ImGui::Begin("Performance Metrics");
 
     ImGui::Checkbox("Show FPS", &showFPS);
@@ -554,6 +628,7 @@ void MetricsManager::drawGUI() {
     ImGui::Checkbox("Show GPU", &showGPU);
     ImGui::Checkbox("Show Input Lag", &showInputLag);
     ImGui::Checkbox("Show Load Time", &showLoadTime);
+    ImGui::Checkbox("Show Resources", &showResources);
 
     if (ImGui::BeginTabBar("MetricsTabs")) {
         if (showFPS && ImGui::BeginTabItem("FPS")) {
@@ -593,6 +668,11 @@ void MetricsManager::drawGUI() {
             ImGui::EndTabItem();
         }
 
+        if (showResources && ImGui::BeginTabItem("Resources")) {
+            drawResourcesTab();
+            ImGui::EndTabItem();
+        }
+
         ImGui::EndTabBar();
     }
 
@@ -618,6 +698,9 @@ void MetricsManager::appendFrameRecord() {
     rec.fileMB = memFileBytes / 1024.0 / 1024.0;
     rec.shmemMB = memShmemBytes / 1024.0 / 1024.0;
     rec.nativeHeapMB = memNativeHeapBytes / 1024.0 / 1024.0;
+    rec.resources = resourceSample;
+    rec.sceneLoading = bSceneLoading;
+    rec.loadTimeSec = loadTimeSec;
 
     frameLog.push_back(rec);
 
@@ -653,7 +736,8 @@ void MetricsManager::flushToDisk(const std::string& filename) {
     }
 
     if (needsHeader) {
-        out << "Frame,TimeSec,FPS,AvgFPS,MinFPS,MaxFPS,CPUFrameTimeMs,GPUFrameTimeMs,CPUUsagePercent,MemoryMB,AnonMB,FileMB,ShmemMB,NativeHeapMB,RssMB\n";
+        out << "Frame,TimeSec,FPS,AvgFPS,MinFPS,MaxFPS,CPUFrameTimeMs,GPUFrameTimeMs,CPUUsagePercent,MemoryMB,AnonMB,FileMB,ShmemMB,NativeHeapMB,RssMB"
+            << ResourceStats::csvColumns() << ",SceneLoading,LoadTimeSec\n";
         csvHeaderWritten = true;
     }
 
@@ -662,7 +746,9 @@ void MetricsManager::flushToDisk(const std::string& filename) {
         out << r.frameIndex << "," << r.timeSec << "," << r.fps << "," << r.avgFPS << ","
             << r.minFPS << "," << r.maxFPS << "," << r.cpuFrameTimeMs << "," << r.gpuFrameTimeMs
             << "," << r.cpuUsagePercent << "," << r.memoryMB << "," << r.anonMB << "," << r.fileMB
-            << "," << r.shmemMB << "," << r.nativeHeapMB << "," << r.rssMB << "\n";
+            << "," << r.shmemMB << "," << r.nativeHeapMB << "," << r.rssMB;
+        ResourceStats::writeCsv(out, r.resources);
+        out << "," << (r.sceneLoading ? 1 : 0) << "," << r.loadTimeSec << "\n";
     }
 
     out.close();
@@ -673,9 +759,34 @@ void MetricsManager::flushToDisk(const std::string& filename) {
 void MetricsManager::exportCSV(const std::string& filename) {
     // may be called from a JNI/UI thread (onPause/onStop) while update() runs on the render thread
     std::lock_guard<std::mutex> lock(mtx);
+    if (!bEnabled) return;
     if (!filename.empty()) { csvFilename = filename; csvHeaderWritten = false; }
     nextFlushRetryFrame = 0; // explicit export always tries immediately
     flushToDisk(csvFilename);
 }
 
 #endif // platform split
+
+/* ---------------- Shared by both platforms: the resources ---------------- */
+
+// sampleResources: refreshes the memory per kind of resource and the loader queue at most four
+// times a second; the per-frame rows reuse the last sample (the managers are walked once per
+// sample, O(R)). Main thread, called from update().
+void MetricsManager::sampleResources() {
+    const unsigned long long nowMs = SDL_GetTicks();
+    if (lastResourceSampleMs != 0 && nowMs - lastResourceSampleMs < 250) return;
+
+    lastResourceSampleMs = nowMs ? nowMs : 1;
+    resourceSample = ResourceStats::sample();
+}
+
+void MetricsManager::drawResourcesTab() {
+    const ResourceStats::Sample& s = resourceSample;
+
+    ImGui::Text("Resources: %.2f MB", s.resourcesMB);
+    ImGui::Text("  Textures %.2f | Audio %.2f | Fonts %.2f", s.textureMB, s.audioMB, s.fontMB);
+    ImGui::Text("  Shaders %.2f | Data assets %.2f | Other %.2f", s.shaderMB, s.dataAssetMB, s.otherMB);
+    ImGui::Text("Loader: queued %u, running %u, waiting %u, in flight %.2f MB", s.queued, s.running, s.waiting, s.inFlightMB);
+    ImGui::Text("Scene loading: %s | last load %.2f s", bSceneLoading ? "yes" : "no", loadTimeSec);
+    ImGui::TextDisabled("(sampled 4 times a second; per scene lines are in the log)");
+}

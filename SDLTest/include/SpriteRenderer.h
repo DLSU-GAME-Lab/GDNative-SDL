@@ -42,6 +42,11 @@ private:
     float           m_fShimmerCooldown = 5.0f;
     float           m_fShimmerOffset = 0.0f;
 
+    // after a render device reset the textures were rebuilt (TextureManager::reloadAfterDeviceReset):
+    // perform() compares this with TextureManager::getEpoch() and takes the new texture
+    int             nTextureEpoch = 0;
+    void refreshTexture();
+
     void drawSprite(SDL_FRect srcRect);   // nine-slice / flip / rotate draw
     bool getShimmerPhase(float& fPhase) const;   // false while the sprite is resting
 
@@ -92,4 +97,4 @@ public:
     double getAngle();
     Vector2D getPivot();
 
-};
+};

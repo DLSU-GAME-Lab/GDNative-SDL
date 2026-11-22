@@ -1,17 +1,13 @@
 #include "AudioManager.h"
+#include "ThreadGuard.h"
 #include <algorithm>
 #include <iostream>
 #include <cstdio>
 #include <fstream>
-#include "ManifestLoader.h"
 
 #if defined(__ANDROID__)
 #include <spdlog/spdlog.h>
 #endif
-
-// clips shorter than this are decoded once at load time (cheap to mix, many at once),
-// longer ones (music) are streamed from the file so they don't sit decoded in memory
-static const Sint64 PREDECODE_MAX_MS = 8000;
 
 // Helper function to log SDL errors
 void logSDLError(const char* context)
@@ -19,63 +15,38 @@ void logSDLError(const char* context)
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s: %s", context, SDL_GetError());
 }
 
-void AudioManager::load(std::string strPath, std::string strName)
+// load: both stages run in AudioClip (open + decode); the timer, the log and the
+// "loaded" event come from AResourceManager::load. A key that is already loaded
+// only gets another reference.
+bool AudioManager::load(std::string strPath, std::string strName)
 {
-    if (!this->pMixer)
-    {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "[AudioManager] no mixer, can't load %s", strPath.c_str());
-        return;
-    }
-
-    if (this->mapAudioClip.contains(strName))
-    {
-        SDL_Log("[AudioManager] '%s' is already loaded", strName.c_str());
-        return;
-    }
-
-#if defined(__ANDROID__)
-    const std::string assetPath = strPath;
-#else
-    const std::string assetPath = "Assets/" + strPath;
-#endif
-    SDL_Log("[AudioManager] Loading audio asset: %s", assetPath.c_str());
-
-    // SDL_mixer opens the file itself (reads APK assets on Android too) and
-    // decodes whatever format it supports (wav, ogg, ...).
-    MIX_Audio* pAudio = MIX_LoadAudio(this->pMixer, assetPath.c_str(), false);
-    if (!pAudio)
-    {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "[AudioManager] MIX_LoadAudio failed for %s: %s",
-            assetPath.c_str(), SDL_GetError());
-        return;
-    }
-
-    // Short clips are loaded again fully decoded.
-    Sint64 nFrames = MIX_GetAudioDuration(pAudio);
-    if (nFrames > 0 && MIX_AudioFramesToMS(pAudio, nFrames) <= PREDECODE_MAX_MS)
-    {
-        MIX_Audio* pDecoded = MIX_LoadAudio(this->pMixer, assetPath.c_str(), true);
-        if (pDecoded)
-        {
-            MIX_DestroyAudio(pAudio);
-            pAudio = pDecoded;
-        }
-    }
-
-    AudioClip* pAudioClip = new AudioClip(strName, pAudio);
-    this->vecAudioClip.push_back(pAudioClip);
-    this->mapAudioClip[strName] = pAudioClip;
-    SDL_Log("[AudioManager] Loaded audio '%s' (%lld ms) as key '%s'",
-        assetPath.c_str(), (long long)pAudioClip->getDurationMS(), strName.c_str());
+    return AResourceManager::load(strPath, strName);
 }
 
+// unload: forced. The players that use the clip are stopped first, see
+// onResourceUnloading().
 void AudioManager::unload(std::string strName)
 {
-    if (!this->mapAudioClip.contains(strName))
-        return;
+    AResourceManager::unload(strName);
+}
 
-    AudioClip* pClip = this->mapAudioClip[strName];
+AudioClip* AudioManager::getAudioClip(std::string strName)
+{
+    return static_cast<AudioClip*>(this->find(strName));
+}
+
+AResource* AudioManager::createResource(const std::string& strKey, const std::string& strPath)
+{
+    return new AudioClip(strKey, strPath, this->pMixer);
+}
+
+// called by AResourceManager right before a clip is unloaded (unload, the last
+// release, unloadAll), while the clip is still valid
+void AudioManager::onResourceUnloading(AResourceManager* pManager, AResource* pResource)
+{
+    ASSERT_MAIN_THREAD();
+
+    AudioClip* pClip = static_cast<AudioClip*>(pResource);
 
     // Players still using the clip are stopped first, so none is left with a dangling pointer.
     std::vector<AudioPlayer*> vecUsing;
@@ -91,24 +62,12 @@ void AudioManager::unload(std::string strName)
         this->vecToDestroy.push_back(pPlayer);
     }
     this->cleanUp();
-
-    this->vecAudioClip.erase(
-        std::remove(this->vecAudioClip.begin(), this->vecAudioClip.end(), pClip),
-        this->vecAudioClip.end());
-    this->mapAudioClip.erase(strName);
-    delete pClip;
-}
-
-AudioClip* AudioManager::getAudioClip(std::string strName)
-{
-    if (this->mapAudioClip.contains(strName))
-        return this->mapAudioClip[strName];
-
-    return NULL;
 }
 
 void AudioManager::play(AudioPlayer* pPlayer)
 {
+    ASSERT_MAIN_THREAD();
+
     if (!pPlayer || !pPlayer->pClip) return;
 
     pPlayer->play();
@@ -122,6 +81,8 @@ void AudioManager::play(AudioPlayer* pPlayer)
 
 void AudioManager::stop(std::string strKey)
 {
+    ASSERT_MAIN_THREAD();
+
     if (!this->mapPlaying.contains(strKey))
         return;
 
@@ -140,6 +101,8 @@ void AudioManager::stop(std::string strKey)
 
 void AudioManager::stopAll()
 {
+    ASSERT_MAIN_THREAD();
+
     SDL_Log("[Audio Manager] LOG: Stopping all audio streams");
 
     // Stop all active players and queue them for destruction.
@@ -164,6 +127,8 @@ void AudioManager::stopAll()
 
 void AudioManager::update()
 {
+    ASSERT_MAIN_THREAD();
+
     // Iterate a snapshot so that cleanUp() can safely mutate vecPlaying below.
     std::vector<AudioPlayer*> snapshot = this->vecPlaying;
     for (auto pPlayer : snapshot)
@@ -181,6 +146,8 @@ void AudioManager::update()
 
 void AudioManager::cleanUp()
 {
+    ASSERT_MAIN_THREAD();
+
     // A player can be queued more than once (stopped, then finished), delete each only once.
     std::unordered_set<AudioPlayer*> setDeleted;
 
@@ -205,6 +172,8 @@ void AudioManager::cleanUp()
 
 void AudioManager::setVolume(std::string strKey, float fVolume)
 {
+    ASSERT_MAIN_THREAD();
+
     if (!this->mapPlaying.contains(strKey))
         return;
 
@@ -213,6 +182,8 @@ void AudioManager::setVolume(std::string strKey, float fVolume)
 
 void AudioManager::setVolume(AudioGroupTag ETag, float fVolume)
 {
+    ASSERT_MAIN_THREAD();
+
     this->mapGroupVolumes[ETag] = fVolume;
     this->setGroupApplied.insert(ETag);
 
@@ -269,6 +240,9 @@ AudioManager* AudioManager::P_SHARED_INSTANCE = NULL;
 
 AudioManager::AudioManager()
 {
+    // clips are unloaded through the base class; this makes sure their players stop first
+    this->addListener(this);
+
     this->pMixer = nullptr;
 
     // Initialize volume levels
@@ -306,16 +280,8 @@ AudioManager::~AudioManager()
 {
     stopAll();
 
-    // Clean up all audio clips
-    for (auto& clip : this->vecAudioClip)
-    {
-        if (clip)
-        {
-            delete clip;
-        }
-    }
-    this->vecAudioClip.clear();
-    this->mapAudioClip.clear();
+    // Unload all audio clips (before the mixer goes: MIX_DestroyAudio needs it)
+    this->unloadAll();
 
     if (this->pMixer)
     {
@@ -327,6 +293,8 @@ AudioManager::~AudioManager()
 
 void AudioManager::initialize()
 {
+    ASSERT_MAIN_THREAD();
+
     if (!P_SHARED_INSTANCE)
     {
         P_SHARED_INSTANCE = new AudioManager();
@@ -335,6 +303,8 @@ void AudioManager::initialize()
 
 void AudioManager::destroy()
 {
+    ASSERT_MAIN_THREAD();
+
     if (P_SHARED_INSTANCE)
     {
         P_SHARED_INSTANCE->stopAll();

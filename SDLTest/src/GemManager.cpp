@@ -8,6 +8,10 @@
 
 #include "EventBroadcaster.h"
 #include "AudioManager.h"
+#include "ResourceGroup.h"
+#include "ResourceStats.h"
+#include "AppLifecycle.h"
+#include "Settings.h"
 #include "StoreManager.h"
 #include "Sprite.h"
 
@@ -38,143 +42,119 @@ void GemManager::perform()
 
 }
 
+// What the three level scenes have in common, declared once. It is a shared group:
+// while one level follows another it stays loaded (see ResourceGroup::use), and it is
+// freed when a scene that does not use it is loaded.
+static ResourceGroup& getResources()
+{
+    static ResourceGroup resources("Level_Resources");
+    if (resources.getItemCount() == 0)
+    {
+        resources.addTexture("title_screen_pngs/Sprite_bg.png", "Level_Background");
+        resources.addTexture("title_screen_pngs/Sprite_Window.png", "UI_Container");
+        resources.addTexture("title_screen_pngs/UI_mermaid.png", "UI_Mermaid");
+        resources.addTexture("Menu/Sprite_UI_TopBar_BG_2.png", "Top_UI_Container");
+        resources.addTexture("Menu/Sprite_Close.png", "Close_Button");
+        resources.addTexture("Menu/Sprite_UI_setupicon.png", "Settings");
+        resources.addTexture("Menu/Sprite_UI_TopBar_BG_round.png", "Level_Container_Extra");
+        resources.addTexture("Menu/Sprite_UI_booster.png", "UI_Booster");
+        resources.addTexture("Menu/Sprite_UI_Avatar_frame.png", "Avatar_Frame");
+        resources.addTexture("Menu/UI_Panel.png", "UI_Panel");
+        resources.addTexture("Menu/Sprite_coin_icon.png", "Coin");
+        resources.addTexture("Menu/Sprite_ribbon_victory.png", "Victory_Ribbon");
+        resources.addTexture("Menu/Sprite_ribbon_defeat.png", "Defeat_Ribbon");
+        resources.addTexture("Menu/Sprite_Button_green.png", "Green_Button");
+        resources.addTexture("Menu/Sprite_Button_Blue.png", "Blue_Button");
+        resources.addTexture("title_screen_pngs/Background_Objects.png", "Design_BG");
+        resources.addTexture("Sprite_Bubble_Small.png", "Bubble");
+        resources.addTexture("Color_Target.png", "Color_Target");
+        resources.addTexture("Eliminate_Hori.png", "Eliminate_Hori");
+        resources.addTexture("Eliminate_Vert.png", "Eliminate_Vert");
+        resources.addTextureWithMaps("gems/mine.png", "BombS");
+        resources.addTexture("Small_Bomb.png", "Small_Bomb");
+
+
+        resources.addTexture("Square.png", "Selector");
+        resources.addTextureWithMaps("gems/Sprite_YellowItem.png", "Yellow");
+        resources.addTextureWithMaps("gems/Sprite_BlueItem.png", "Blue");
+        resources.addTextureWithMaps("gems/Sprite_GreenItem.png", "Green");
+        resources.addTextureWithMaps("gems/Sprite_PurpleItem.png", "Purple");
+        resources.addTextureWithMaps("gems/Sprite_RedItem.png", "Red");
+        resources.addTextureWithMaps("gems/Sprite_WhiteItem.png", "White");
+        resources.addTexture("Box.png", "Crate");
+        resources.addTextureWithMaps("gems/State_1.png", "State_1");
+        resources.addTextureWithMaps("gems/State_2.png", "State_2");
+        resources.addTextureWithMaps("gems/State_3.png", "State_3");
+
+        resources.addAudio("sounds/SFX/Swap_SFX.wav", "Swap");
+        resources.addAudio("sounds/SFX/Match_SFX_1.wav", "Match_1");
+        resources.addAudio("sounds/SFX/Match_SFX_2.wav", "Match_2");
+        resources.addAudio("sounds/SFX/Match_SFX_3.wav", "Match_3");
+        resources.addAudio("sounds/SFX/Bomb_SFX.wav", "Bomb_SFX");
+        resources.addAudio("sounds/SFX/Box_Break.wav", "Break_SFX");
+
+        resources.addAudio("sounds/SFX/Win_SFX.wav", "Win_SFX");
+        resources.addAudio("sounds/SFX/Win_Laugh.wav", "Win_Laugh");
+        resources.addAudio("sounds/SFX/Lose_SFX.wav", "Lose_SFX");
+        resources.addAudio("sounds/SFX/Lose_Sigh.wav", "Lose_Sigh");
+
+        // the trackers of the first level, and the font the level scenes load by this key
+        resources.addTexture("gems/SP_Gem_Red.png", "SP_Gem_Red");
+        resources.addTexture("gems/SP_Gem_Blue.png", "SP_Gem_Blue");
+        resources.addTexture("gems/SP_Gem_Purple.png", "SP_Gem_Purple");
+        resources.addTexture("gems/SP_Gem_White.png", "SP_Gem_White");
+        resources.addFont("CurseCasual.ttf", "Curse45", 45);
+    }
+    return resources;
+}
+
 void GemManager::loadResources()
 {
-    TextureManager::getInstance()->load("title_screen_pngs/Sprite_bg.png", "Level_Background");
-    TextureManager::getInstance()->load("title_screen_pngs/Sprite_Window.png", "UI_Container");
-    TextureManager::getInstance()->load("title_screen_pngs/UI_mermaid.png", "UI_Mermaid");
-    TextureManager::getInstance()->load("Menu/Sprite_UI_TopBar_BG_2.png", "Top_UI_Container");
-    TextureManager::getInstance()->load("Menu/Sprite_Close.png", "Close_Button");
-    TextureManager::getInstance()->load("Menu/Sprite_UI_setupicon.png", "Settings");
-    TextureManager::getInstance()->load("Menu/Sprite_UI_TopBar_BG_round.png", "Level_Container_Extra");
-    TextureManager::getInstance()->load("Menu/Sprite_UI_booster.png", "UI_Booster");
-    TextureManager::getInstance()->load("Menu/Sprite_UI_Avatar_frame.png", "Avatar_Frame");
-    TextureManager::getInstance()->load("Menu/UI_Panel.png", "UI_Panel");
-    TextureManager::getInstance()->load("Menu/Sprite_coin_icon.png", "Coin");
-    TextureManager::getInstance()->load("Menu/Sprite_ribbon_victory.png", "Victory_Ribbon");
-    TextureManager::getInstance()->load("Menu/Sprite_ribbon_defeat.png", "Defeat_Ribbon");
-    TextureManager::getInstance()->load("Menu/Sprite_Button_green.png", "Green_Button");
-    TextureManager::getInstance()->load("Menu/Sprite_Button_Blue.png", "Blue_Button");
-    TextureManager::getInstance()->load("title_screen_pngs/Background_Objects.png", "Design_BG");
-    TextureManager::getInstance()->load("Sprite_Bubble_Small.png", "Bubble");
-    TextureManager::getInstance()->load("Color_Target.png", "Color_Target");
-    TextureManager::getInstance()->load("Eliminate_Hori.png", "Eliminate_Hori");
-    TextureManager::getInstance()->load("Eliminate_Vert.png", "Eliminate_Vert");
-    TextureManager::getInstance()->load("gems/mine.png", "BombS");
-    TextureManager::getInstance()->load("gems/mine_n.png", "BombS_Normal");
-    TextureManager::getInstance()->load("gems/mine_mask.png", "BombS_Mask");
-    TextureManager::getInstance()->load("Small_Bomb.png", "Small_Bomb");
-
-
-    TextureManager::getInstance()->load("Square.png", "Selector");
-    TextureManager::getInstance()->load("gems/Sprite_YellowItem.png", "Yellow");
-    TextureManager::getInstance()->load("gems/Sprite_YellowItem_n.png", "Yellow_Normal");
-    TextureManager::getInstance()->load("gems/Sprite_YellowItem_mask.png", "Yellow_Mask");
-    TextureManager::getInstance()->load("gems/Sprite_BlueItem.png", "Blue");
-    TextureManager::getInstance()->load("gems/Sprite_BlueItem_n.png", "Blue_Normal");
-    TextureManager::getInstance()->load("gems/Sprite_BlueItem_mask.png", "Blue_Mask");
-    TextureManager::getInstance()->load("gems/Sprite_GreenItem.png", "Green");
-    TextureManager::getInstance()->load("gems/Sprite_GreenItem_n.png", "Green_Normal");
-    TextureManager::getInstance()->load("gems/Sprite_GreenItem_mask.png", "Green_Mask");
-    TextureManager::getInstance()->load("gems/Sprite_PurpleItem.png", "Purple");
-    TextureManager::getInstance()->load("gems/Sprite_PurpleItem_n.png", "Purple_Normal");
-    TextureManager::getInstance()->load("gems/Sprite_PurpleItem_mask.png", "Purple_Mask");
-    TextureManager::getInstance()->load("gems/Sprite_RedItem.png", "Red");
-    TextureManager::getInstance()->load("gems/Sprite_RedItem_n.png", "Red_Normal");
-    TextureManager::getInstance()->load("gems/Sprite_RedItem_mask.png", "Red_Mask");
-    TextureManager::getInstance()->load("gems/Sprite_WhiteItem.png", "White");
-    TextureManager::getInstance()->load("gems/Sprite_WhiteItem_n.png", "White_Normal");
-    TextureManager::getInstance()->load("gems/Sprite_WhiteItem_mask.png", "White_Mask");
-    TextureManager::getInstance()->load("Box.png", "Crate");
-    TextureManager::getInstance()->load("gems/State_1.png", "State_1");
-    TextureManager::getInstance()->load("gems/State_1_n.png", "State_1_Normal");
-    TextureManager::getInstance()->load("gems/State_1_mask.png", "State_1_Mask");
-    TextureManager::getInstance()->load("gems/State_2.png", "State_2");
-    TextureManager::getInstance()->load("gems/State_2_n.png", "State_2_Normal");
-    TextureManager::getInstance()->load("gems/State_2_mask.png", "State_2_Mask");
-    TextureManager::getInstance()->load("gems/State_3.png", "State_3");
-    TextureManager::getInstance()->load("gems/State_3_n.png", "State_3_Normal");
-    TextureManager::getInstance()->load("gems/State_3_mask.png", "State_3_Mask");
-
-    AudioManager::getInstance()->load("sounds/SFX/Swap_SFX.wav", "Swap");
-    AudioManager::getInstance()->load("sounds/SFX/Match_SFX_1.wav", "Match_1");
-    AudioManager::getInstance()->load("sounds/SFX/Match_SFX_2.wav", "Match_2");
-    AudioManager::getInstance()->load("sounds/SFX/Match_SFX_3.wav", "Match_3");
-    AudioManager::getInstance()->load("sounds/SFX/Bomb_SFX.wav", "Bomb_SFX");
-    AudioManager::getInstance()->load("sounds/SFX/Box_Break.wav", "Break_SFX");
-
-    AudioManager::getInstance()->load("sounds/SFX/Win_SFX.wav", "Win_SFX");
-    AudioManager::getInstance()->load("sounds/SFX/Win_Laugh.wav", "Win_Laugh");
-    AudioManager::getInstance()->load("sounds/SFX/Lose_SFX.wav", "Lose_SFX");
-    AudioManager::getInstance()->load("sounds/SFX/Lose_Sigh.wav", "Lose_Sigh");
+    getResources().use();
 }
 
 void GemManager::unloadResources()
 {
-    TextureManager::getInstance()->unload("Level_Background");
-    TextureManager::getInstance()->unload("Lower_UI_Container");
-    TextureManager::getInstance()->unload("UI_Mermaid");
-    TextureManager::getInstance()->unload("Settings");
-    TextureManager::getInstance()->unload("Avatar_Frame");
-    TextureManager::getInstance()->unload("UI_Panel");
-    TextureManager::getInstance()->unload("UI_Booster");
-    TextureManager::getInstance()->unload("Design_BG");
-    TextureManager::getInstance()->unload("Level_Container");
-    TextureManager::getInstance()->unload("Level_Container_Extra");
-    TextureManager::getInstance()->unload("Top_UI_Container");
-    TextureManager::getInstance()->unload("Close_Button");
-    TextureManager::getInstance()->unload("Victory_Ribbon");
-    TextureManager::getInstance()->unload("Defeat_Ribbon");
-    TextureManager::getInstance()->unload("Green_Button");
-    TextureManager::getInstance()->unload("Blue_Button");
-    TextureManager::getInstance()->unload("Bubble");
-    TextureManager::getInstance()->unload("BombS");
-    TextureManager::getInstance()->unload("BombS_Normal");
-    TextureManager::getInstance()->unload("BombS_Mask");
-    TextureManager::getInstance()->unload("Small_Bomb");
+    getResources().unuse();   // stays loaded for the next level, ResourceGroup::releaseIdle frees it otherwise
+}
 
-    TextureManager::getInstance()->unload("Selector");
-    TextureManager::getInstance()->unload("Yellow");
-    TextureManager::getInstance()->unload("Yellow_Normal");
-    TextureManager::getInstance()->unload("Yellow_Mask");
-    TextureManager::getInstance()->unload("Blue");
-    TextureManager::getInstance()->unload("Blue_Normal");
-    TextureManager::getInstance()->unload("Blue_Mask");
-    TextureManager::getInstance()->unload("Green");
-    TextureManager::getInstance()->unload("Green_Normal");
-    TextureManager::getInstance()->unload("Green_Mask");
-    TextureManager::getInstance()->unload("Purple");
-    TextureManager::getInstance()->unload("Purple_Normal");
-    TextureManager::getInstance()->unload("Purple_Mask");
-    TextureManager::getInstance()->unload("Red");
-    TextureManager::getInstance()->unload("Red_Normal");
-    TextureManager::getInstance()->unload("Red_Mask");
-    TextureManager::getInstance()->unload("White");
-    TextureManager::getInstance()->unload("White_Normal");
-    TextureManager::getInstance()->unload("White_Mask");
-    TextureManager::getInstance()->unload("Crate");
-    TextureManager::getInstance()->unload("State_1");
-    TextureManager::getInstance()->unload("State_1_Normal");
-    TextureManager::getInstance()->unload("State_1_Mask");
-    TextureManager::getInstance()->unload("State_2");
-    TextureManager::getInstance()->unload("State_2_Normal");
-    TextureManager::getInstance()->unload("State_2_Mask");
-    TextureManager::getInstance()->unload("State_3");
-    TextureManager::getInstance()->unload("State_3_Normal");
-    TextureManager::getInstance()->unload("State_3_Mask");
-    TextureManager::getInstance()->unload("Coin");
+void GemManager::loadResourcesAsync()
+{
+    getResources().useAsync();
+}
 
-    AudioManager::getInstance()->unload("Swap");
-    AudioManager::getInstance()->unload("Match_1");
-    AudioManager::getInstance()->unload("Match_2");
-    AudioManager::getInstance()->unload("Match_3");
-    AudioManager::getInstance()->unload("Bomb_SFX");
-    AudioManager::getInstance()->unload("Break_SFX");
+bool GemManager::isLoadingResources()
+{
+    return getResources().isLoading();
+}
 
-    AudioManager::getInstance()->unload("Win_SFX");
-    AudioManager::getInstance()->unload("Win_Laugh");
-    AudioManager::getInstance()->unload("Lose_SFX");
-    AudioManager::getInstance()->unload("Lose_Laugh");
+// prefetchResources: skipped when it is switched off in Settings.h, when the process already uses more
+// memory than the limit there, or while the app is in the background
+void GemManager::prefetchResources()
+{
+    if (!enablePrefetch) return;
+    if (AppLifecycle::isInBackground()) return;
+
+    if (prefetchMaxProcessMB > 0 && ResourceStats::getProcessBytes() > (size_t)prefetchMaxProcessMB * 1024 * 1024)
+    {
+        SDL_Log("[GemManager] prefetch skipped: the process uses %.0f MB, the limit is %d MB",
+            (double)ResourceStats::getProcessBytes() / (1024.0 * 1024.0), prefetchMaxProcessMB);
+        return;
+    }
+
+    getResources().prefetchAsync();
+}
+
+void GemManager::cancelPrefetch()
+{
+    getResources().cancelPrefetch();
+}
+
+void GemManager::getResourcesProgress(size_t& nItems, size_t& nFinished)
+{
+    ResourceGroup::Progress progress = getResources().getProgress();
+    nItems = progress.nItems;
+    nFinished = progress.nFinished;
 }
 
 void GemManager::loadGUI()
@@ -921,4 +901,4 @@ void GemManager::destroy()
 GemManager* GemManager::getInstance()
 {
     return P_SHARED_INSTANCE;
-}
+}

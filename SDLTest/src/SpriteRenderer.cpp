@@ -12,8 +12,7 @@
 #include "Settings.h"
 #include "ShaderManager.h"
 
-// Constructor: texture lookup may be O(T) where T is number of
-// textures stored under a name (small in typical cases). Overall O(1) prep.
+// Constructor: one O(1) texture lookup. Overall O(1) prep.
 SpriteRenderer::SpriteRenderer(const std::string& textureName, SDL_Color color)
     : ARenderer("SpriteRenderer"), pTexture(nullptr), m_textureKey(textureName)
 {
@@ -28,13 +27,10 @@ SpriteRenderer::SpriteRenderer(const std::string& textureName, SDL_Color color)
     this->nBorder = 0;
     this->bShimmer = false;
 
-    auto textures = TextureManager::getInstance()->getTexture(textureName);
+    pTexture = TextureManager::getInstance()->get(textureName);   // O(1), no vector copy
+    this->nTextureEpoch = TextureManager::getEpoch();
 
-    if (!textures.empty())
-    {
-        pTexture = textures[0]; // O(1) fetch from vector
-    }
-    else
+    if (!pTexture)
     {
         std::cerr << "[ERROR] : Texture not found: " << textureName << std::endl;
     }
@@ -61,15 +57,15 @@ SpriteRenderer::SpriteRenderer(const std::string& textureName, SDL_Color color)
     mDestRect.h = this->texSize.y;
 }
 
-// Initialize: texture lookup may be O(T) where T is number of
-// textures stored under a name (small in typical cases). Overall O(1) prep.
+// Initialize: one O(1) texture lookup. Overall O(1) prep.
 void SpriteRenderer::initialize()
 {
-    // O(T): retrieves texture, updates size, registers sprite.
-    auto textures = TextureManager::getInstance()->getTexture(m_textureKey);
-    if (!textures.empty())
+    // O(1): retrieves texture, updates size, registers sprite.
+    this->nTextureEpoch = TextureManager::getEpoch();
+    SDL_Texture* pFound = TextureManager::getInstance()->get(m_textureKey);
+    if (pFound)
     {
-        pTexture = textures[0];
+        pTexture = pFound;
 
         float fw, fh;
         if (SDL_GetTextureSize(pTexture, &fw, &fh))
@@ -97,6 +93,9 @@ SpriteRenderer::~SpriteRenderer()
 // grows linearly with the number of sprites.
 void SpriteRenderer::perform()
 {
+    // one integer compare per sprite; the lookup only happens after a render device reset
+    if (this->nTextureEpoch != TextureManager::getEpoch()) this->refreshTexture();
+
     AGameObject* owner = this->getOwner();
     Camera* pCam = CameraManager::getInstance()->getCurrentCamera();
     this->dAngle = -owner->getRot();
@@ -160,6 +159,32 @@ void SpriteRenderer::perform()
     else
     {
         drawSprite(srcRect);
+    }
+}
+
+// refreshTexture: the textures were rebuilt after a render device reset. The old pointer is mapped to
+// its new texture (whichever frame of an animation it was); when the manager does not know it (a sprite
+// that was not drawn for a long time) the texture is looked up by key.
+void SpriteRenderer::refreshTexture()
+{
+    this->nTextureEpoch = TextureManager::getEpoch();
+
+    TextureManager* pTextures = TextureManager::getInstance();
+    SDL_Texture* pNew = pTextures->remap(this->pTexture);
+    if (pNew == this->pTexture && !this->m_textureKey.empty())
+    {
+        SDL_Texture* pByKey = pTextures->get(this->m_textureKey);
+        if (pByKey) pNew = pByKey;
+    }
+
+    this->pTexture = pNew;
+    if (this->pTexture)
+    {
+        float fw, fh;
+        if (SDL_GetTextureSize(this->pTexture, &fw, &fh))
+        {
+            this->texSize = Vector2D(fw, fh);
+        }
     }
 }
 
@@ -227,21 +252,23 @@ void SpriteRenderer::drawWidget()
 void SpriteRenderer::setTexture(SDL_Texture* pTexture)
 {
     this->pTexture = pTexture;
+    this->nTextureEpoch = TextureManager::getEpoch();   // a pointer given now is a current one
 }
 
 // Looks the texture up by key so initialize() keeps the new texture too, and
 // refreshes texSize because perform() builds the source rect from it.
 void SpriteRenderer::setTextureKey(const std::string& textureKey)
 {
-    auto textures = TextureManager::getInstance()->getTexture(textureKey);
-    if (textures.empty())
+    SDL_Texture* pFound = TextureManager::getInstance()->get(textureKey);
+    if (!pFound)
     {
         std::cerr << "[SpriteRenderer ERROR] Texture not found: " << textureKey << std::endl;
         return;
     }
 
     this->m_textureKey = textureKey;
-    this->pTexture = textures[0];
+    this->pTexture = pFound;
+    this->nTextureEpoch = TextureManager::getEpoch();
 
     float fw, fh;
     if (SDL_GetTextureSize(this->pTexture, &fw, &fh))
@@ -392,4 +419,4 @@ double SpriteRenderer::getAngle()
 Vector2D SpriteRenderer::getPivot()
 {
     return this->pivot;
-}
+}

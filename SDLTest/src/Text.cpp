@@ -1,5 +1,4 @@
 #include "Text.h"
-#include "TextureManager.h"
 #include "FontManager.h"
 #include "Settings.h"
 
@@ -10,7 +9,6 @@ Text::Text(const std::string& strName, std::string strFontName, int nFontSize, f
 	this->color = colorBlack;
 	this->nFontSize = nFontSize;
 	this->strFontName = strFontName;
-	this->strFontKey = FontManager::getFontKey(strFontName);
 	this->fVecPivot = Vector2D(0.5f, 0.5f);
 	this->fRot = fRot;
 }
@@ -23,7 +21,10 @@ Text::~Text()
 void Text::setMessage(const std::string& strMessage)
 {
 	this->strMessage = strMessage;
-	this->refreshText();
+	if (TextRenderer* pRenderer = (TextRenderer*)this->findComponentByName("TextRenderer"))
+	{
+		pRenderer->setText(strMessage);
+	}
 }
 
 // same as setMessage, kept for existing callers
@@ -35,6 +36,24 @@ void Text::modifyText(std::string strNewText)
 std::string Text::getMessage()
 {
 	return this->strMessage;
+}
+
+void Text::setFont(const std::string& strFontName)
+{
+	this->strFontName = strFontName;
+	if (TextRenderer* pRenderer = (TextRenderer*)this->findComponentByName("TextRenderer"))
+	{
+		pRenderer->setFont(strFontName);
+	}
+}
+
+void Text::setFontSize(int nFontSize)
+{
+	this->nFontSize = nFontSize;
+	if (TextRenderer* pRenderer = (TextRenderer*)this->findComponentByName("TextRenderer"))
+	{
+		pRenderer->setFontSize(nFontSize);
+	}
 }
 
 void Text::setColor(SDL_Color color)
@@ -55,13 +74,19 @@ void Text::setPivot(Vector2D fVecPivot)
 	}
 }
 
-void Text::refreshText()
+const std::string& Text::getFont() const
 {
-	TextRenderer* pRenderer = (TextRenderer*)this->findComponentByName("TextRenderer");
-	if (!pRenderer) return;
+	return this->strFontName;
+}
 
-	FontManager::getInstance()->loadFont(this->strFontName, this->strFontKey, this->nFontSize);
-	pRenderer->loadFromText(this->strFontKey, this->nFontSize, this->strMessage, this->color);
+int Text::getFontSize() const
+{
+	return this->nFontSize;
+}
+
+SDL_Color Text::getColor() const
+{
+	return this->color;
 }
 
 void Text::initialize()
@@ -72,10 +97,12 @@ void Text::initialize()
 	this->attachComponent((AComponent*)pTextRenderer);
 
 	// apply whatever was set before the text was attached
+	pTextRenderer->setFont(this->strFontName);
+	pTextRenderer->setFontSize(this->nFontSize);
+	pTextRenderer->setText(this->strMessage);
 	pTextRenderer->setColor(this->color);
 	pTextRenderer->setPivot(this->fVecPivot);
-	if (!this->strMessage.empty())
-	{
-		this->refreshText();
-	}
+
+	// rasterize now, so the size is known as soon as the text exists
+	pTextRenderer->refresh();
 }

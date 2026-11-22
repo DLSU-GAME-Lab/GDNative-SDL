@@ -48,6 +48,8 @@
 // manager for debugging, but is wiped on uninstall; use getFilesDir() instead for an internal,
 // non-user-visible location if that's preferred.
 
+#include "ResourceStats.h"
+
 #if defined(_WIN32) || defined(_WIN64)
 
 #define NOMINMAX
@@ -81,6 +83,9 @@ private:
         double shmemMB = 0.0;       // Linux/Android: RssShmem (shared/GPU-driver buffers). Windows: 0
         double nativeHeapMB = 0.0;  // Linux/Android: malloc heap in use (mallinfo). Windows: 0
         double rssMB = 0.0;         // total RSS / working set (includes file-backed pages)
+        ResourceStats::Sample resources;   // memory per kind of resource and the loader queue (sampled 4 times a second)
+        bool sceneLoading = false;         // a scene load is in progress
+        double loadTimeSec = 0.0;          // duration of the last scene load that finished
     };
 
     // FPS tracking
@@ -138,6 +143,7 @@ private:
     bool showGPU = true;
     bool showInputLag = true;
     bool showLoadTime = true;
+    bool showResources = true;
 
     // History buffers (for GUI plots only)
     static const int HISTORY_SIZE = 100;
@@ -158,10 +164,25 @@ private:
     size_t nextFlushRetryFrame = 0;
     static constexpr size_t kMaxBufferedRows = 5000;
 
+    // master switch (Settings.h: enableMetrics, read by initialize()): while false every call is a no-op
+    bool bEnabled = true;
+
+    // the resources: memory per kind and the loader queue, sampled at an interval instead of every frame
+    ResourceStats::Sample resourceSample;
+    unsigned long long lastResourceSampleMs = 0;
+    bool bSceneLoading = false;
+    void sampleResources();
+    void drawResourcesTab();
+
     void appendFrameRecord();
     void flushToDisk(const std::string& filename);
 
 public:
+    // Turns the whole manager on or off at run time (initialize() starts it from Settings.h's
+    // enableMetrics). Turning it off flushes what is buffered; turning it on starts the timing afresh.
+    void setEnabled(bool bEnabled);
+    bool isEnabled() const { return bEnabled; }
+
     void update();
     void logMetrics();
     void drawGUI();
@@ -257,6 +278,9 @@ private:
         double shmemMB = 0.0;       // Linux/Android: RssShmem (shared/GPU-driver buffers). Windows: 0
         double nativeHeapMB = 0.0;  // Linux/Android: malloc heap in use (mallinfo). Windows: 0
         double rssMB = 0.0;         // total RSS / working set (includes file-backed pages)
+        ResourceStats::Sample resources;   // memory per kind of resource and the loader queue (sampled 4 times a second)
+        bool sceneLoading = false;         // a scene load is in progress
+        double loadTimeSec = 0.0;          // duration of the last scene load that finished
     };
 
     static MetricsManager* P_SHARED_INSTANCE;
@@ -331,6 +355,7 @@ private:
     bool showGPU      = true;
     bool showInputLag = true;
     bool showLoadTime = true;
+    bool showResources = true;
 
     // Per-frame CSV log buffer
     std::vector<FrameRecord> frameLog;
@@ -344,11 +369,26 @@ private:
     size_t nextFlushRetryFrame = 0;
     static constexpr size_t kMaxBufferedRows = 5000;
 
+    // master switch (Settings.h: enableMetrics, read by initialize()): while false every call is a no-op
+    bool bEnabled = true;
+
+    // the resources: memory per kind and the loader queue, sampled at an interval instead of every frame
+    ResourceStats::Sample resourceSample;
+    unsigned long long lastResourceSampleMs = 0;
+    bool bSceneLoading = false;
+    void sampleResources();
+    void drawResourcesTab();
+
     void appendFrameRecord();
     void flushToDisk(const std::string& filename);
     void updateProcessCpuAndMemory(); // process CPU time, /proc/self/status, mallinfo
 
 public:
+    // Turns the whole manager on or off at run time (initialize() starts it from Settings.h's
+    // enableMetrics). Turning it off flushes what is buffered; turning it on starts the timing afresh.
+    void setEnabled(bool bEnabled);
+    bool isEnabled() const { return bEnabled; }
+
     void update();               // call every frame
     void logMetrics();           // dump simple metrics to stdout
     void drawGUI();              // optional, stub so imgui calls compile
@@ -414,4 +454,4 @@ private:
     ~MetricsManager();
 };
 
-#endif // _WIN32
+#endif // _WIN32

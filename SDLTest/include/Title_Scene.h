@@ -10,6 +10,9 @@ public:
     ~Title_Scene() override = default;
 public:
     void onLoadResources() override;
+    void onPrepareResources() override;
+    bool areResourcesReady() const override;
+    float getLoadProgress() const override;
     void onLoadObjects() override;
     void onUnloadResources() override;
     void onUnloadObjects() override;

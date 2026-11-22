@@ -1,103 +1,46 @@
 // ---------------------------------------------------------------------------
-// Responsibilities: load textures from disk, create cached textures, unload.
+// Responsibilities: find texture files, load them as resources, hand them out by
+// key, unload. The registry, the reference counts and the unload events come
+// from AResourceManager; the decoding lives in TextureResource.
 // ---------------------------------------------------------------------------
 
 #include "TextureManager.h"
-#include <SDL3_image/SDL_image.h>
-#include "StringUtils.h"
+#include "TextureResource.h"
+#include "AssetPath.h"
 #include <iostream>
 #include <algorithm>
-#include <filesystem>
-#include "RendererContext.h"
-#include "ManifestLoader.h"
+#include "AssetTimer.h"
+#include "ThreadGuard.h"
 
-std::string fixAssetPathCase(const std::string& path, const std::vector<std::string>& manifest)
-{
-    // Check if exact path exists in manifest
-    for (const auto& entry : manifest)
-    {
-        if (entry == path) return path;
-    }
-
-    // Try lowercase extension
-    std::string lowerPath = path;
-    size_t dotPos = lowerPath.rfind('.');
-    if (dotPos != std::string::npos)
-    {
-        for (size_t i = dotPos + 1; i < lowerPath.length(); i++)
-        {
-            lowerPath[i] = std::tolower(lowerPath[i]);
-        }
-        for (const auto& entry : manifest)
-        {
-            if (entry == lowerPath) return lowerPath;
-        }
-    }
-
-    // Return original if not found
-    return path;
-}
-
-void TextureManager::load(std::string assetPath, std::string strName)
+// load: O(1) lookup + the decode cost of one file (see TextureResource::loadData).
+// If the key already exists the file is added to it as another frame, unless it
+// is already one of its frames (then only a reference is added).
+bool TextureManager::load(std::string assetPath, std::string strName)
 {
     SDL_Log("[TextureManager] Loading texture via asset: %s with key: %s",
         assetPath.c_str(), strName.c_str());
 
-    SDL_Texture* pTexture = nullptr;
+    std::vector<std::string> vecFrame;
+    vecFrame.push_back(assetPath);
 
-#ifdef __ANDROID__
-    // On Android, use SDL_LoadFile which works with APK assets
-    SDL_Surface* surface = IMG_Load(assetPath.c_str());
-    if (!surface)
-    {
-        // Try with different case for extension
-        std::string altPath = assetPath;
-        size_t dotPos = altPath.rfind('.');
-        if (dotPos != std::string::npos)
-        {
-            // Try lowercase extension
-            std::string lowerExt = altPath.substr(dotPos);
-            std::transform(lowerExt.begin(), lowerExt.end(), lowerExt.begin(), ::tolower);
-            altPath = altPath.substr(0, dotPos) + lowerExt;
+    if (!this->loadFrames(strName, assetPath, vecFrame)) return false;
 
-            surface = IMG_Load(altPath.c_str());
-            if (!surface)
-            {
-                // Try uppercase extension
-                std::string upperExt = altPath.substr(dotPos);
-                std::transform(upperExt.begin(), upperExt.end(), upperExt.begin(), ::toupper);
-                altPath = altPath.substr(0, dotPos) + upperExt;
-                surface = IMG_Load(altPath.c_str());
-            }
-        }
-    }
-#else
-    // Desktop implementation
-    std::string fullPath = "Assets/" + assetPath;
-    SDL_Surface* surface = IMG_Load(fullPath.c_str());
-#endif
-
-    if (surface)
-    {
-        pTexture = SDL_CreateTextureFromSurface(this->pRenderer, surface);
-        SDL_DestroySurface(surface);
-        SDL_Log("[TextureManager] Successfully loaded: %s", assetPath.c_str());
-    }
-    else
-    {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "IMG_Load failed for %s: %s", assetPath.c_str(), SDL_GetError());
-        return;
-    }
-
-    this->mapTexture[strName].push_back(pTexture);
-    this->vecTexture.push_back(pTexture);
+    SDL_Log("[TextureManager] Successfully loaded: %s", assetPath.c_str());
+    return true;
 }
 
-// loadFromFolder: O(F) where F = number of files processed. Total wall-time
-// grows with sum of per-file I/O and decode costs.
-void TextureManager::loadFromFolder(std::string strPath, std::string strName)
+bool TextureManager::acquireFrames(const std::string& strKey, const std::vector<std::string>& vecPath)
 {
+    if (vecPath.empty()) return false;
+    return this->loadFrames(strKey, vecPath[0], vecPath);
+}
+
+// loadFromFolder: O(F) where F = number of files processed. Finding the frames costs
+// file-name probes (see collectFrames); the decode cost is paid once for the
+// whole folder by the TextureResource.
+bool TextureManager::loadFromFolder(std::string strPath, std::string strName)
+{
+    ASSET_TIMER_OUTER("folder", strPath);
     SDL_Log("[TextureManager] Loading from folder: %s", strPath.c_str());
 
     // Remove trailing slash if present
@@ -106,57 +49,153 @@ void TextureManager::loadFromFolder(std::string strPath, std::string strName)
         strPath.pop_back();
     }
 
-    // NOTE: Do NOT prepend "Assets/" here. load() owns that responsibility on
-    // desktop, and on Android paths are used as-is. Adding the prefix here
-    // would cause load() to double-prefix every path to "Assets/Assets/...".
-    bool loadedAny = false;
+    // NOTE: Do NOT prepend "Assets/" here. AssetPath owns that rule (desktop adds
+    // the prefix, Android uses the path as-is), so adding it here would double it.
+    std::vector<std::string> vecFrame;
+    this->collectFrames(strPath, vecFrame);
 
-    // Method 1: Try to use the manifest to discover files
-    auto manifest = readAssetManifest("asset_manifest.txt");
-    if (!manifest.empty())
+    if (vecFrame.empty())
     {
-        SDL_Log("[TextureManager] Using manifest to discover files in: %s", strPath.c_str());
-
-        std::vector<std::pair<int, std::string>> numberedFiles; // Store (number, path) pairs
-
-        for (const auto& entry : manifest)
-        {
-            // Check if entry is in the requested folder
-            std::string folderPrefix = strPath + "/";
-            if (entry.find(folderPrefix) == 0)
-            {
-                // Extract filename
-                std::string filename = entry.substr(folderPrefix.length());
-
-                // Try to extract a number from the filename
-                int frameNumber = extractFrameNumber(filename);
-                if (frameNumber >= 0)
-                {
-                    numberedFiles.emplace_back(frameNumber, entry);
-                    SDL_Log("[TextureManager] Found numbered file: %s (frame %d)", entry.c_str(), frameNumber);
-                }
-            }
-        }
-
-        // Sort by frame number
-        std::sort(numberedFiles.begin(), numberedFiles.end(),
-            [](const std::pair<int, std::string>& a, const std::pair<int, std::string>& b)
-            {
-                return a.first < b.first;
-            });
-
-        // Load in sorted order
-        for (const auto& [frameNum, filePath] : numberedFiles)
-        {
-            this->load(filePath, strName);
-            loadedAny = true;
-        }
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "[TextureManager] Could not load any files from: %s", strPath.c_str());
+        return false;
     }
 
-    // Method 2: If manifest didn't work, try pattern-based loading
-    if (!loadedAny)
+    return this->loadFrames(strName, strPath, vecFrame);
+}
+
+// reloadAfterDeviceReset: O(T x F) decodes and uploads for T textures with F frames. A hitch, but a
+// device reset is rare and nothing can be drawn without the textures anyway.
+bool TextureManager::reloadAfterDeviceReset()
+{
+    ASSERT_MAIN_THREAD();
+
+    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "[TextureManager] render device reset: rebuilding the textures");
+    ASSET_TIMER_OUTER("device-reset", "textures");
+
+    bool bAll = true;
+    size_t nFrames = 0;
+    std::vector<AResource*> vecResource = this->getAll();
+    for (AResource* pResource : vecResource)
+    {
+        if (!pResource->isLoaded()) continue;   // still loading: no GPU object yet, it finalizes on the new device
+
+        TextureResource* pTexture = static_cast<TextureResource*>(pResource);
+
+        // the materials that were made from the old textures have to go before them
+        this->notifyUnloading(pTexture);
+
+        std::vector<std::pair<SDL_Texture*, SDL_Texture*>> vecPair;
+        if (!pTexture->recreate(vecPair))
+        {
+            bAll = false;
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                "[TextureManager] could not rebuild every frame of '%s'", pTexture->getKey().c_str());
+        }
+
+        for (const auto& pair : vecPair)
+        {
+            // an entry that pointed at the texture that has just been replaced now points at the new one
+            for (auto& entry : this->mapRemap)
+            {
+                if (entry.second == pair.first) entry.second = pair.second;
+            }
+            this->mapRemap[pair.first] = pair.second;
+
+            Retired retired;
+            retired.pTexture = pair.first;
+            retired.nFramesLeft = RETIRE_FRAMES;
+            this->vecRetired.push_back(retired);
+            nFrames++;
+        }
+
+        this->notifyLoaded(pTexture);
+    }
+
+    this->nEpoch++;
+    SDL_Log("[TextureManager] %zu textures rebuilt (%zu frames), epoch %d%s",
+        vecResource.size(), nFrames, this->nEpoch, bAll ? "" : ", some failed");
+    return bAll;
+}
+
+int TextureManager::getEpoch()
+{
+    return P_SHARED_INSTANCE ? P_SHARED_INSTANCE->nEpoch : 0;
+}
+
+SDL_Texture* TextureManager::remap(SDL_Texture* pOld) const
+{
+    auto it = this->mapRemap.find(pOld);
+    return it == this->mapRemap.end() ? pOld : it->second;
+}
+
+// collectRetired: the old textures of a reset are destroyed after RETIRE_FRAMES frames, by which time
+// everything that draws has taken the new ones; the remap goes with the last of them
+void TextureManager::collectRetired()
+{
+    if (this->vecRetired.empty()) return;
+
+    size_t nKept = 0;
+    for (Retired& retired : this->vecRetired)
+    {
+        if (--retired.nFramesLeft <= 0)
+        {
+            SDL_DestroyTexture(retired.pTexture);
+        }
+        else
+        {
+            this->vecRetired[nKept++] = retired;
+        }
+    }
+    this->vecRetired.resize(nKept);
+
+    if (this->vecRetired.empty()) this->mapRemap.clear();
+}
+
+// acquireFramesAsync / loadFromFolderAsync: the background versions of the two above
+bool TextureManager::acquireFramesAsync(const std::string& strKey, const std::vector<std::string>& vecPath, int nPriority, LoadCallback onFinished)
+{
+    if (vecPath.empty())
+    {
+        if (onFinished) onFinished(strKey, JobResult::FAILED);
+        return false;
+    }
+    return this->loadFramesAsync(strKey, vecPath[0], vecPath, nPriority, onFinished);
+}
+
+// finding the frames is the file-name probing of collectFrames (main thread); the decoding is what moves to the worker
+bool TextureManager::loadFromFolderAsync(std::string strPath, const std::string& strName, int nPriority, LoadCallback onFinished)
+{
+    ASSERT_MAIN_THREAD();
+
+    while (!strPath.empty() && strPath.back() == '/')
+    {
+        strPath.pop_back();
+    }
+
+    std::vector<std::string> vecFrame;
+    this->collectFrames(strPath, vecFrame);
+
+    if (vecFrame.empty())
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "[TextureManager] Could not load any files from: %s", strPath.c_str());
+        if (onFinished) onFinished(strName, JobResult::FAILED);
+        return false;
+    }
+
+    return this->loadFramesAsync(strName, strPath, vecFrame, nPriority, onFinished);
+}
+
+// collectFrames: finds the frame files of a folder, in play order. Nothing is
+// loaded here.
+void TextureManager::collectFrames(const std::string& strPath, std::vector<std::string>& vecFrameOut)
+{
+    // Method 1: pattern-based probing (explicit frame lists replace it in step 4.3)
+    if (vecFrameOut.empty())
     {
         SDL_Log("[TextureManager] Trying pattern-based loading for: %s", strPath.c_str());
+        ASSET_COUNT("folder-by-probing");
 
         // Try common patterns
         std::vector<std::string> patterns = {
@@ -166,22 +205,23 @@ void TextureManager::loadFromFolder(std::string strPath, std::string strName)
                 "image", "Image", "IMAGE"
         };
 
-        // Try loading up to 100 frames for each pattern
+        // Try up to 100 frames for each pattern
         for (const auto& pattern : patterns)
         {
             for (int i = 0; i < 100; i++)
             {
-                std::string pathUpper = strPath + "/" + pattern + std::to_string(i) + ".PNG";
-                std::string pathLower = strPath + "/" + pattern + std::to_string(i) + ".png";
+                // AssetPath::exists also tries the ".png" spelling, so one probe covers both
+                std::string path = strPath + "/" + pattern + std::to_string(i) + ".PNG";
 
-                if (tryLoadFile(pathUpper, strName) || tryLoadFile(pathLower, strName))
+                ASSET_COUNT("file-probe");
+                if (AssetPath::exists(path))
                 {
-                    loadedAny = true;
+                    vecFrameOut.push_back(path);
                 }
                 else
                 {
                     // If we haven't found any files with this pattern after 10 attempts, break
-                    if (i > 10 && !loadedAny)
+                    if (i > 10 && vecFrameOut.empty())
                     {
                         break;
                     }
@@ -189,7 +229,7 @@ void TextureManager::loadFromFolder(std::string strPath, std::string strName)
             }
 
             // If we found files with this pattern, don't try other patterns
-            if (loadedAny)
+            if (!vecFrameOut.empty())
             {
                 SDL_Log("[TextureManager] Found files using pattern: %s", pattern.c_str());
                 break;
@@ -197,10 +237,11 @@ void TextureManager::loadFromFolder(std::string strPath, std::string strName)
         }
     }
 
-    // Method 3: Try loading files with parentheses (e.g., "frame (01).PNG")
-    if (!loadedAny)
+    // Method 2: Try files with parentheses (e.g., "frame (01).PNG")
+    if (vecFrameOut.empty())
     {
         SDL_Log("[TextureManager] Trying parenthesized pattern for: %s", strPath.c_str());
+        ASSET_COUNT("folder-by-probing-2");
 
         for (int i = 0; i < 100; i++)
         {
@@ -208,170 +249,127 @@ void TextureManager::loadFromFolder(std::string strPath, std::string strName)
             std::string number = (i < 10) ? "0" + std::to_string(i) : std::to_string(i);
 
             std::string path1 = strPath + "/frame (" + number + ").PNG";
-            std::string path2 = strPath + "/frame (" + number + ").png";
-            std::string path3 = strPath + "/Frame (" + number + ").PNG";
-            std::string path4 = strPath + "/Frame (" + number + ").png";
+            std::string path2 = strPath + "/Frame (" + number + ").PNG";
 
-            if (tryLoadFile(path1) || tryLoadFile(path2) ||
-                tryLoadFile(path3) || tryLoadFile(path4))
-            {
-                loadedAny = true;
-            }
+            ASSET_COUNT("file-probe");
+            if (AssetPath::exists(path1)) vecFrameOut.push_back(path1);
+            else if (AssetPath::exists(path2)) vecFrameOut.push_back(path2);
         }
-    }
-
-    if (!loadedAny)
-    {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "[TextureManager] Could not load any files from: %s", strPath.c_str());
     }
 }
 
-// Helper function to extract frame number from filename
-int TextureManager::extractFrameNumber(const std::string& filename)
+// loadFrames: the one place a texture key is created or extended.
+// - key already there: the frames that are not in it yet are added, plus one reference
+// - new key: the frames are handed to createResource() and the base class runs
+//   both load stages (and the timer, the log and the "loaded" event)
+bool TextureManager::loadFrames(const std::string& strName, const std::string& strPath, const std::vector<std::string>& vecFrame)
 {
-    // Remove extension
-    size_t dotPos = filename.rfind('.');
-    std::string basename = (dotPos != std::string::npos) ? filename.substr(0, dotPos) : filename;
+    ASSERT_MAIN_THREAD();
 
-    // Common patterns and their prefixes
-    static const std::vector<std::string> prefixes = {
-            "Set", "set", "Frame", "frame", "SET", "FRAME",
-            "img", "Img", "IMG", "image", "Image", "IMAGE"
-    };
-
-    // Try each prefix
-    for (const auto& prefix : prefixes)
+    TextureResource* pExisting = this->findTexture(strName);
+    if (pExisting)
     {
-        if (basename.find(prefix) == 0)
+        bool bAny = false;
+        for (const std::string& strFrame : vecFrame)
         {
-            std::string numberStr = basename.substr(prefix.length());
-
-            // Handle parenthesized numbers like "(01)"
-            if (!numberStr.empty() && numberStr[0] == ' ')
-            {
-                numberStr = numberStr.substr(1); // Remove space
-            }
-            if (!numberStr.empty() && numberStr[0] == '(' && numberStr.back() == ')')
-            {
-                numberStr = numberStr.substr(1, numberStr.length() - 2);
-            }
-
-            // Try to convert to number
-            try
-            {
-                return std::stoi(numberStr);
-            }
-            catch (...)
-            {
-                // Not a valid number, try next prefix
-                continue;
-            }
+            if (pExisting->appendFrame(strFrame)) bAny = true;
         }
+
+        if (bAny) this->addRef(strName);
+        return bAny;
     }
 
-    return -1; // Not a numbered file
+    this->vecPendingFrame = vecFrame;
+    bool bSuccess = AResourceManager::load(strPath, strName);
+    this->vecPendingFrame.clear();
+    return bSuccess;
 }
 
-// Helper function to try loading a file
-bool TextureManager::tryLoadFile(const std::string& path, const std::string& name)
+// loadFramesAsync: the one place a texture key is created or extended in the background.
+// createResource() is called inside AResourceManager::loadAsync, so the pending frames are
+// only needed for that call.
+bool TextureManager::loadFramesAsync(const std::string& strName, const std::string& strPath, const std::vector<std::string>& vecFrame, int nPriority, LoadCallback onFinished)
 {
-    // Build the probe path using the same logic as load() so we check the
-    // real location on disk rather than the raw asset-relative path.
-#ifdef __ANDROID__
-    const std::string probePath = path;
-#else
-    const std::string probePath = "Assets/" + path;
-#endif
+    ASSERT_MAIN_THREAD();
 
-    size_t probeSize = 0;
-    void* probeData = SDL_LoadFile(probePath.c_str(), &probeSize);
-    if (!probeData || probeSize == 0)
+    // loaded already: the frames it lacks are added on this thread, like loadFrames() does
+    if (this->findTexture(strName))
     {
-        return false;
-    }
-    SDL_free(probeData);
-
-    // Derive the map key from the filename when none was supplied.
-    std::string actualName = name;
-    if (actualName.empty())
-    {
-        size_t lastSlash = path.find_last_of('/');
-        std::string filename = (lastSlash != std::string::npos)
-            ? path.substr(lastSlash + 1)
-            : path;
-        size_t dotPos = filename.rfind('.');
-        actualName = (dotPos != std::string::npos) ? filename.substr(0, dotPos) : filename;
+        bool bSuccess = this->loadFrames(strName, strPath, vecFrame);
+        if (onFinished) onFinished(strName, bSuccess ? JobResult::LOADED : JobResult::FAILED);
+        return bSuccess;
     }
 
-    // load() will prepend "Assets/" (desktop) or use the path directly
-    // (Android) - pass the raw asset-relative path, not probePath.
-    this->load(path, actualName);
-    return true;
+    this->vecPendingFrame = vecFrame;
+    bool bStarted = AResourceManager::loadAsync(strPath, strName, nPriority, onFinished);
+    this->vecPendingFrame.clear();
+    return bStarted;
 }
 
-// unload: current implementation destroys textures for a name and removes
-// them from a global vector. Worst-case complexity can be proportional to
-// the size of the global texture vector V times the number of textures T
-// being removed (O(V * T)) depending on implementation details of removal.
-// As V grows large, unload operations may become increasingly expensive.
+AResource* TextureManager::createResource(const std::string& strKey, const std::string& strPath)
+{
+    std::vector<std::string> vecFrame = this->vecPendingFrame;
+    if (vecFrame.empty()) vecFrame.push_back(strPath);
+
+    return new TextureResource(strKey, strPath, this->pRenderer, vecFrame);
+}
+
+// unload: forced, whatever the reference count says (the old behaviour). O(T) for
+// the T textures of the key; no global vector to filter any more.
 void TextureManager::unload(std::string strName)
 {
-    // O(T): destroys all textures associated with name.
-    // Erase + vector filtering also O(T) with small constants.
-    // destroy each texture associated with this name
-    for (SDL_Texture* tex : this->mapTexture[strName])
-    {
-        SDL_DestroyTexture(tex);
-    }
-
-    // remove them from the global vector
-    this->vecTexture.erase(
-        std::remove_if(this->vecTexture.begin(), this->vecTexture.end(),
-            [&](SDL_Texture* tex)
-            {
-                return std::find(this->mapTexture[strName].begin(),
-                    this->mapTexture[strName].end(),
-                    tex) != this->mapTexture[strName].end();
-            }),
-        this->vecTexture.end()
-    );
-
-    this->mapTexture[strName].clear();
-
+    AResourceManager::unload(strName);
 }
 
-// getTexture: returning copies of vectors is O(T) (copy cost). As T increases
-// this creates overhead for callers that only needed read access.
+TextureResource* TextureManager::findTexture(const std::string& strName) const
+{
+    // O(1): one lookup, nothing is inserted
+    return static_cast<TextureResource*>(this->find(strName));
+}
+
+// getTexture: O(T) to build the returned vector. Callers that only need one frame
+// should use getFrame(), which copies nothing.
 std::vector<SDL_Texture*> TextureManager::getTexture(std::string strName, int nStart, int nEnd)
 {
-    // O(T): copies subset of textures if range given.
-    if (mapTexture.find(strName) == mapTexture.end())
-        return {};
+    TextureResource* pTexture = this->findTexture(strName);
+    if (!pTexture) return {};
 
+    int nCount = (int)pTexture->getFrameCount();
     if (nStart == -1)
-        return mapTexture[strName];
-
-    std::vector<SDL_Texture*> vecTexture = mapTexture[strName];
-    if (nEnd == -1)
+    {
+        nStart = 0;
+        nEnd = nCount;
+    }
+    else if (nEnd == -1)
+    {
         nEnd = nStart + 1;
+    }
 
-    if (nStart >= 0 && nEnd <= (int)vecTexture.size())
-        return std::vector<SDL_Texture*>(vecTexture.begin() + nStart, vecTexture.begin() + nEnd);
+    if (nStart < 0 || nEnd > nCount || nStart > nEnd) return {};
 
-    return {};
+    std::vector<SDL_Texture*> vecTexture;
+    vecTexture.reserve(nEnd - nStart);
+    for (int i = nStart; i < nEnd; i++) vecTexture.push_back(pTexture->getTexture(i));
+    return vecTexture;
 }
 
-// get: O(1) fetch of first texture pointer by name assuming map lookup is O(1).
-// get a single texture by name (first one in the list)
+// get: O(1) fetch of the first texture of a key (nullptr if there is none)
 SDL_Texture* TextureManager::get(const std::string& strName)
 {
-    // O(1): fetches first texture by key.
-    if (mapTexture.find(strName) != mapTexture.end() && !mapTexture[strName].empty())
-    {
-        return mapTexture[strName][0];
-    }
-    return nullptr;
+    return this->getFrame(strName, 0);
+}
+
+SDL_Texture* TextureManager::getFrame(const std::string& strName, int nIndex) const
+{
+    TextureResource* pTexture = this->findTexture(strName);
+    if (!pTexture || nIndex < 0) return nullptr;
+    return pTexture->getTexture((size_t)nIndex);
+}
+
+int TextureManager::getFrameCount(const std::string& strName) const
+{
+    TextureResource* pTexture = this->findTexture(strName);
+    return pTexture ? (int)pTexture->getFrameCount() : 0;
 }
 
 /* * * * * * * * * * * * * * * * * * * * *
@@ -379,6 +377,16 @@ SDL_Texture* TextureManager::get(const std::string& strName)
  * * * * * * * * * * * * * * * * * * * * */
 TextureManager* TextureManager::P_SHARED_INSTANCE = NULL;
 
+// the textures are destroyed here, so TextureManager::destroy() has to run while
+// the renderer still exists (it does: Runner destroys the systems before the renderer)
+TextureManager::~TextureManager()
+{
+    this->unloadAll();
+
+    for (Retired& retired : this->vecRetired) SDL_DestroyTexture(retired.pTexture);
+    this->vecRetired.clear();
+    this->mapRemap.clear();
+}
 
 void TextureManager::initialize(SDL_Renderer* pRenderer)
 {
@@ -389,6 +397,7 @@ void TextureManager::initialize(SDL_Renderer* pRenderer)
 void TextureManager::destroy()
 {
     delete P_SHARED_INSTANCE;
+    P_SHARED_INSTANCE = NULL;
 }
 
 TextureManager* TextureManager::getInstance()

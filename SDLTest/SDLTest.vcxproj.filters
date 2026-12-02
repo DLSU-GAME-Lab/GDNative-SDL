@@ -88,6 +88,9 @@
     <Filter Include="Singleton\DataAsset">
       <UniqueIdentifier>{24a099a3-ba2a-46df-acc7-50b1d95da173}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Singleton\Rig">
+      <UniqueIdentifier>{1848a975-d6a9-4d8f-b3c3-ac51afa50189}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\Runner.cpp">
@@ -416,6 +419,36 @@
     </ClCompile>
     <ClCompile Include="src\TextCacheTest.cpp">
       <Filter>Singleton\Fonts</Filter>
+    </ClCompile>
+    <ClCompile Include="src\RigData.cpp">
+      <Filter>Singleton\Rig</Filter>
+    </ClCompile>
+    <ClCompile Include="src\RigLoadTest.cpp">
+      <Filter>Singleton\Rig</Filter>
+    </ClCompile>
+    <ClCompile Include="src\RigManager.cpp">
+      <Filter>Singleton\Rig</Filter>
+    </ClCompile>
+    <ClCompile Include="src\RigPose.cpp">
+      <Filter>Singleton\Rig</Filter>
+    </ClCompile>
+    <ClCompile Include="src\RigResource.cpp">
+      <Filter>Singleton\Rig</Filter>
+    </ClCompile>
+    <ClCompile Include="src\RigSelfTest.cpp">
+      <Filter>Singleton\Rig</Filter>
+    </ClCompile>
+    <ClCompile Include="src\RigSerializer.cpp">
+      <Filter>Singleton\Rig</Filter>
+    </ClCompile>
+    <ClCompile Include="src\RigRenderer.cpp">
+      <Filter>Component\Renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Rig.cpp">
+      <Filter>GameObject</Filter>
+    </ClCompile>
+    <ClCompile Include="src\RigAnimator.cpp">
+      <Filter>Component\Animation</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -811,6 +844,39 @@
     </ClInclude>
     <ClInclude Include="include\ADataAsset.h">
       <Filter>Singleton\DataAsset</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RigData.h">
+      <Filter>Singleton\Rig</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RigLoadTest.h">
+      <Filter>Singleton\Rig</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RigManager.h">
+      <Filter>Singleton\Rig</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RigMatrix.h">
+      <Filter>Singleton\Rig</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RigPose.h">
+      <Filter>Singleton\Rig</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RigResource.h">
+      <Filter>Singleton\Rig</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RigSelfTest.h">
+      <Filter>Singleton\Rig</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RigSerializer.h">
+      <Filter>Singleton\Rig</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RigRenderer.h">
+      <Filter>Component\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="include\Rig.h">
+      <Filter>GameObject</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RigAnimator.h">
+      <Filter>Component\Animation</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

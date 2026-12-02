@@ -1,0 +1,18 @@
+{
+  "ppu": 100,
+  "bones": {
+    "chest_bone":       { "bone": "torso", "channels": ["translate"] },
+    "head_bone":        { "bone": "head", "channels": ["translate"] },
+    "eyebrow_r_bone":   { "bone": "eyebrow_r", "channels": ["translate"] },
+    "eyebrow_l_bone":   { "bone": "eyebrow_l", "channels": ["translate"] },
+    "mouth_bone":       { "bone": "mouth", "channels": ["scale"] },
+    "pupil_r_bone":     { "bone": "pupil_r", "channels": ["translate"] },
+    "hair_back_bone_m": { "bone": "hair_below", "gain": 0.5, "channels": ["rotate"] }
+  },
+  "ik": {
+    "Arm_R_LimbSolver2D_Target": { "bone": "arm_r", "reach": 180 },
+    "Arm_L_LimbSolver2D_Target": { "bone": "arm_l", "reach": 175 },
+    "Tail_LimbSolver2D_Target":  { "bone": "tail", "reach": 185 }
+  },
+  "ignore": [ "*LimbSolver2D*", "tail_*", "hair_*", "eyelid_*", "eye_*", "pupil_l_*", "root_bone" ]
+}

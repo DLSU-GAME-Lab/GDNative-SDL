@@ -13,6 +13,13 @@
 #include "Settings.h"
 #include "ResourceGroup.h"
 #include "GemManager.h"
+#include "Rig.h"
+#include "RigAnimator.h"
+#include "CameraManager.h"
+#include "ShaderManager.h"
+#include "RigRenderer.h"
+#include <cmath>
+#include <memory>
 Title_Scene::Title_Scene()
     : AScene(SceneTag::TITLE_SCENE)
 {}
@@ -42,6 +49,7 @@ static ResourceGroup& getResources()
         resources.addTexture("Sprite_Bubble_Small.png", "Bubble");
         resources.addAudio("sounds/Music/Music_Loop.wav", "Music");
         resources.addFont("CurseCasual.ttf", 75);   // the text on the level buttons
+        resources.addRig("rigs/mermaid/mermaid.rig.json", "Mermaid", true);   // TEMPORARY (Rig steps 4, 5): true = with the normal maps and masks
     }
     return resources;
 }
@@ -55,6 +63,9 @@ void Title_Scene::onLoadResources()
 void Title_Scene::onPrepareResources()
 {
     getResources().loadAsync();
+
+    // TEMPORARY (Rig step 5): the shimmer shader is read in the background, so the first lit rig does not wait for it
+    if (ShaderManager::getInstance()) ShaderManager::getInstance()->prefetchShimmer(0);
 
     // every level needs the shared gem group: warm it in the background while the title is showing,
     // so the first level does not wait for it. It is freed again if the player never starts a level.
@@ -163,6 +174,68 @@ void Title_Scene::onLoadObjects()
     pLevelThreeText->setIsScreenObject(true);
     pLevelThree->attachChild(pLevelThreeText);
     pLevelThreeText->setLocalPos(Vector2D(0, -10));
+
+    // TEMPORARY (Rig step 4): the mermaid as a screen object and as a world object; remove after the test.
+    // The screen copy plays "idle" (from the Unity clip) with procedural code on top: the pupils wander, the head turns a
+    // little and the eyes blink every 3.5 seconds. The world copy plays "wave".
+    Rig* pRigScreen = new Rig("Mermaid_Screen", "Mermaid", Vector2D(304, 520), Vector2D(0.5f), 0.0f);
+    pRigScreen->setIsScreenObject(true);
+    GameObjectManager::getInstance()->addObject((AGameObject*)pRigScreen);
+    pRigScreen->getRigAnimator()->play("idle", AnimationType::LOOP);
+
+    // the shader system, like the gems: lit by the normal maps and a highlight that sweeps over the parts one after the other
+    pRigScreen->getRigRenderer()->setShimmer(true);
+    pRigScreen->getRigRenderer()->setShimmerTiming(0.45f, 2.5f, 0.0f);
+    pRigScreen->getRigRenderer()->setShimmerStagger(0.05f);
+
+    struct LookState { float fTime = 0.0f; int nPupilL = -2; int nPupilR = -2; int nHead = -2; int nEyeL = -2; int nEyeR = -2; };
+    std::shared_ptr<LookState> pLook = std::make_shared<LookState>();
+    pRigScreen->getRigAnimator()->setProcedural([pLook](RigPose& pose, float fDeltaTime)
+    {
+        if (pLook->nHead == -2)
+        {
+            const RigData* pData = pose.getData();
+            pLook->nPupilL = pData->findBone("pupil_l");
+            pLook->nPupilR = pData->findBone("pupil_r");
+            pLook->nHead = pData->findBone("head");
+            pLook->nEyeL = pData->findBone("eye_l");
+            pLook->nEyeR = pData->findBone("eye_r");
+        }
+
+        pLook->fTime += fDeltaTime;
+        const float fT = pLook->fTime;
+
+        // the pupils move on a small ellipse (a few pixels: they have to stay inside the eyeball)
+        const float fX = 3.0f * std::cos(fT * 1.3f);
+        const float fY = 2.0f * std::sin(fT * 1.7f);
+        if (pLook->nPupilL >= 0) { pose.getLocal(pLook->nPupilL).pos.x += fX; pose.getLocal(pLook->nPupilL).pos.y += fY; }
+        if (pLook->nPupilR >= 0) { pose.getLocal(pLook->nPupilR).pos.x += fX; pose.getLocal(pLook->nPupilR).pos.y += fY; }
+
+        // the head turns a few degrees
+        if (pLook->nHead >= 0) pose.getLocal(pLook->nHead).fRotation += 3.0f * std::sin(fT * 0.8f);
+
+        // a blink: the eyes squash to a thin line and back in 0.2 s
+        const float fPhase = std::fmod(fT, 3.5f);
+        if (fPhase < 0.2f)
+        {
+            const float fK = fPhase / 0.2f;
+            const float fAmount = fK < 0.5f ? fK * 2.0f : (1.0f - fK) * 2.0f;
+            if (pLook->nEyeL >= 0) pose.getLocal(pLook->nEyeL).scale.y *= 1.0f - 0.92f * fAmount;
+            if (pLook->nEyeR >= 0) pose.getLocal(pLook->nEyeR).scale.y *= 1.0f - 0.92f * fAmount;
+        }
+    });
+
+    // the world copy is placed through the camera: the world point that the camera shows at screen (110, 760)
+    Camera* pCamera = CameraManager::getInstance()->getCurrentCamera();
+    Vector2D worldPos = pCamera->screenToWorldPoint(Vector2D(110, 760));
+    Vector2D backOnScreen = pCamera->worldToScreenPoint(worldPos);
+    SDL_Log("[Rig test] world copy at world (%.1f, %.1f), the camera maps it back to screen (%.1f, %.1f), expected (110, 760)",
+        worldPos.x, worldPos.y, backOnScreen.x, backOnScreen.y);
+
+    Rig* pRigWorld = new Rig("Mermaid_World", "Mermaid", worldPos, Vector2D(0.25f), 0.0f);
+    GameObjectManager::getInstance()->addObject((AGameObject*)pRigWorld);
+    pRigWorld->getRigAnimator()->play("wave", AnimationType::LOOP);
+    pRigWorld->getRigRenderer()->setLit(true);   // lit only, no sweep
 
     if (!AudioManager::getInstance()->isPlaying("BGM"))
         AudioManager::getInstance()->play(new AudioPlayer("Music", "BGM", AudioGroupTag::MUSIC, OnAudioFinished::LOOP));

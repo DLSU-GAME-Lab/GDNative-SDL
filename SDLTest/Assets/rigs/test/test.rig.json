@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "name": "TestRig",
+  "textures": [
+    {
+      "key": "TestRig/body",
+      "path": "gems/SP_Gem_Yellow.png"
+    },
+    {
+      "key": "TestRig/head",
+      "path": "gems/SP_Gem_Blue.png"
+    },
+    {
+      "key": "TestRig/arm",
+      "path": "gems/SP_Gem_Red.png"
+    }
+  ],
+  "bones": [
+    {
+      "name": "root",
+      "x": 0,
+      "y": 0,
+      "length": 20
+    },
+    {
+      "name": "body",
+      "parent": "root",
+      "x": 0,
+      "y": -70,
+      "rotation": 90,
+      "length": 50
+    },
+    {
+      "name": "head",
+      "parent": "body",
+      "x": 60,
+      "y": 0,
+      "length": 40
+    },
+    {
+      "name": "armR",
+      "parent": "body",
+      "x": 20,
+      "y": -45,
+      "rotation": -90,
+      "length": 60
+    },
+    {
+      "name": "armL",
+      "parent": "body",
+      "x": 20,
+      "y": 45,
+      "rotation": 90,
+      "length": 60
+    }
+  ],
+  "slots": [
+    {
+      "name": "armL",
+      "bone": "armL",
+      "texture": "TestRig/arm",
+      "x": 30,
+      "y": 0,
+      "scaleX": 0.12,
+      "scaleY": 0.12
+    },
+    {
+      "name": "body",
+      "bone": "body",
+      "texture": "TestRig/body",
+      "x": 25,
+      "y": 0,
+      "scaleX": 0.22,
+      "scaleY": 0.22
+    },
+    {
+      "name": "head",
+      "bone": "head",
+      "texture": "TestRig/head",
+      "x": 20,
+      "y": 0,
+      "scaleX": 0.18,
+      "scaleY": 0.18
+    },
+    {
+      "name": "armR",
+      "bone": "armR",
+      "texture": "TestRig/arm",
+      "x": 30,
+      "y": 0,
+      "scaleX": 0.12,
+      "scaleY": 0.12
+    }
+  ],
+  "animations": [
+    {
+      "name": "idle",
+      "duration": 1.2,
+      "bones": [
+        {
+          "bone": "body",
+          "translate": [
+            {
+              "time": 0.0,
+              "x": 0,
+              "y": 0,
+              "curve": "quadInOut"
+            },
+            {
+              "time": 0.6,
+              "x": 0,
+              "y": -6,
+              "curve": "quadInOut"
+            },
+            {
+              "time": 1.2,
+              "x": 0,
+              "y": 0
+            }
+          ]
+        },
+        {
+          "bone": "head",
+          "rotate": [
+            {
+              "time": 0.0,
+              "value": 0,
+              "curve": "quadInOut"
+            },
+            {
+              "time": 0.6,
+              "value": 8,
+              "curve": "quadInOut"
+            },
+            {
+              "time": 1.2,
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "wave",
+      "duration": 1.0,
+      "bones": [
+        {
+          "bone": "armR",
+          "rotate": [
+            {
+              "time": 0.0,
+              "value": 0,
+              "curve": "cubicOut"
+            },
+            {
+              "time": 0.25,
+              "value": 55,
+              "curve": "quadInOut"
+            },
+            {
+              "time": 0.5,
+              "value": 20,
+              "curve": "quadInOut"
+            },
+            {
+              "time": 0.75,
+              "value": 55,
+              "curve": "backOut"
+            },
+            {
+              "time": 1.0,
+              "value": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

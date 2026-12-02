@@ -39,6 +39,11 @@
 // SceneManager calls ResourceGroup::releaseIdle() once the new scene's resources are
 // loaded, which frees the groups the new scene did not use.
 //
+// A rig (addRig) is a .rig.json file plus the textures it lists. The group takes the rig first and,
+// as soon as it is loaded, adds the listed textures to its own items (marked as dependent) and loads
+// them too, so the rig counts as held only when its textures are. releaseAll() gives the textures back
+// and forgets those items again; the next load reads the (possibly edited) rig list afresh.
+//
 // Loading in the background: loadAsync() starts every item on the worker threads and
 // returns at once; the textures, fonts and shaders are finished on the main thread a few
 // milliseconds per frame (ResourceLoader::update, called by Runner). isReady() says when
@@ -81,6 +86,10 @@ public:
     // a code-defined data asset: the factory is only called when the asset is not
     // loaded yet, and the manager owns what it returns
     ResourceGroup& addDataAsset(const std::string& strKey, std::function<ADataAsset*()> factory);
+    // a rig file and, once it is loaded, the textures its "textures" list names (see above). With bWithMaps the normal map
+    // and the mask of every texture that has them are loaded too, under the keys the gems use ("<key>_Normal", "<key>_Mask"),
+    // for RigRenderer::setLit / setShimmer; they are skipped when the shader is not supported (no GPU renderer).
+    ResourceGroup& addRig(const std::string& strPath, const std::string& strKey, bool bWithMaps = false);
 
     // --- load and release ---
     // Loads every item that is not held yet and returns true when all of them are.
@@ -146,7 +155,7 @@ public:
     size_t getFailedCount() const { return nFailed; }   // items the last loadAll() could not load
 
 private:
-    enum class Kind { TEXTURE, TEXTURE_FRAMES, TEXTURE_FOLDER, AUDIO, FONT, DATA_ASSET };
+    enum class Kind { TEXTURE, TEXTURE_FRAMES, TEXTURE_FOLDER, AUDIO, FONT, DATA_ASSET, RIG };
 
     struct Item
     {
@@ -158,6 +167,8 @@ private:
         std::function<ADataAsset*()> factory;      // data assets
         bool bHeld = false;                        // this group holds a reference, the resource is loaded
         bool bRequested = false;                   // loadAsync took a reference, the resource is still loading
+        bool bDependent = false;                   // added by a rig once it loaded (a texture it lists); dropped again by releaseAll()
+        bool bWithMaps = false;                    // rigs: also load the normal maps and masks of its textures
     };
 
     // shared with the callbacks of a background load, so a callback that arrives after
@@ -182,11 +193,13 @@ private:
     size_t nAsyncFinished = 0;
     size_t nAsyncBytes = 0;
     double dAsyncStartMs = 0.0;
+    int nAsyncPriority = 0;      // the priority of the running loadAsync(), for the items a rig adds
     std::vector<DoneCallback> vecDone;
 
     bool acquire(Item& item);
     void release(Item& item);
     bool startAsync(size_t nIndex, int nPriority);
+    std::vector<size_t> addRigTextures(size_t nRigIndex, bool bAsync);
     void onAsyncItem(size_t nIndex, JobResult result);
     void finishAsync();
     void registerShared();

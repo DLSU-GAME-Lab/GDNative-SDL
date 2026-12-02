@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <iostream>
 #include <map>
+#include <mutex>
 #include <string>
 
 class AssetTimer
@@ -42,9 +43,17 @@ public:
         return mapTotals;
     }
 
+    // the loader's worker threads time their loads too, so every use of totals() holds this
+    static std::mutex& totalsMutex()
+    {
+        static std::mutex mutexTotals;
+        return mutexTotals;
+    }
+
     // Counts an event that has no duration (for example a file-name probe).
     static void count(const char* strKind)
     {
+        std::lock_guard<std::mutex> lock(totalsMutex());
         totals()[strKind].nCount++;
     }
 
@@ -63,6 +72,7 @@ public:
             double dMs = nowMs() - dStart;
             if (bTotal)
             {
+                std::lock_guard<std::mutex> lock(totalsMutex());
                 Total& total = totals()[strKind];
                 total.nCount++;
                 total.dMs += dMs;
@@ -84,6 +94,7 @@ public:
 
     static void beginScene()
     {
+        std::lock_guard<std::mutex> lock(totalsMutex());
         totals().clear();
     }
 
@@ -95,6 +106,7 @@ public:
             nScene, dUnloadMs, dResourcesMs, dObjectsMs, dUnloadMs + dResourcesMs + dObjectsMs);
         std::cout << buffer << std::endl;
 
+        std::lock_guard<std::mutex> lock(totalsMutex());
         for (const auto& pair : totals())
         {
             std::snprintf(buffer, sizeof(buffer), "[LoadTime]   %-16s %5d x %9.1f ms",

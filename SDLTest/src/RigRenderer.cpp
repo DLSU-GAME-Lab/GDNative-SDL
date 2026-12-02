@@ -1,0 +1,384 @@
+// ---------------------------------------------------------------------------
+// Responsibilities: turn a RigPose into quads and draw them. Per frame cost is O(B + S) for B bones
+// and S slots, plus one SDL_RenderGeometry call for every run of slots that share a texture.
+// ---------------------------------------------------------------------------
+
+#include "RigRenderer.h"
+#include "RigManager.h"
+#include "TextureManager.h"
+#include "ShaderManager.h"
+#include "AGameObject.h"
+#include <algorithm>
+#include <cmath>
+
+RigRenderer::RigRenderer(const std::string& strRigKey)
+    : ARenderer("RigRenderer"), strRigKey(strRigKey), pData(nullptr), pPose(nullptr),
+    bShimmer(false), bSweep(false), bHasStyle(false), fShimmerSpeed(0.45f), fShimmerCooldown(5.0f),
+    fShimmerOffset(0.0f), fShimmerStagger(0.0f), nTextureEpoch(0), bTexturesMissing(true), nWaitFrames(0)
+{}
+
+RigRenderer::~RigRenderer()
+{
+    delete this->pPose;
+    this->pPose = nullptr;
+}
+
+// resolve: O(1) once the rig is there. Until then one hash lookup per call.
+bool RigRenderer::resolve()
+{
+    if (this->pPose) return true;
+
+    RigManager* pRigs = RigManager::getInstance();
+    this->pData = pRigs ? pRigs->getData(this->strRigKey) : nullptr;
+
+    if (!this->pData)
+    {
+        // a rig that is still loading in the background is normal; one that never shows up is a mistake
+        if (++this->nWaitFrames == WARN_AFTER_FRAMES)
+        {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                "[RigRenderer] rig '%s' is still not loaded after %d frames: is it in the scene's ResourceGroup?",
+                this->strRigKey.c_str(), WARN_AFTER_FRAMES);
+        }
+        return false;
+    }
+
+    this->pPose = new RigPose(this->pData);
+
+    this->vecSlot.assign(this->pData->vecSlot.size(), SlotState());
+    for (size_t i = 0; i < this->vecSlot.size(); i++)
+    {
+        const RigSlotData& slot = this->pData->vecSlot[i];
+        SlotState& state = this->vecSlot[i];
+
+        state.bVisible = slot.bVisible;
+        state.strNormalKey = slot.strTexture + ShaderManager::normalSuffix();
+        state.strMaskKey = slot.strTexture + ShaderManager::maskSuffix();
+
+        const int nTexture = this->pData->findTexture(slot.strTexture);
+        state.bMapsDeclared = nTexture >= 0 && !this->pData->vecTexture[nTexture].strNormalPath.empty();
+    }
+
+    this->vecVertex.reserve(this->pData->vecSlot.size() * 4);
+    this->vecIndex.reserve(this->pData->vecSlot.size() * 6);
+
+    this->nWaitFrames = 0;
+    this->refreshTextures();
+    return true;
+}
+
+// refreshTextures: O(S) lookups. Runs when the epoch changed (render device reset) and while a texture is missing.
+void RigRenderer::refreshTextures()
+{
+    TextureManager* pTextures = TextureManager::getInstance();
+    this->nTextureEpoch = TextureManager::getEpoch();
+    this->bTexturesMissing = false;
+
+    for (size_t i = 0; i < this->vecSlot.size(); i++)
+    {
+        const RigSlotData& slot = this->pData->vecSlot[i];
+        SlotState& state = this->vecSlot[i];
+
+        state.pTexture = pTextures ? pTextures->get(slot.strTexture) : nullptr;
+        state.fWidth = 0.0f;
+        state.fHeight = 0.0f;
+
+        if (state.pTexture)
+        {
+            SDL_GetTextureSize(state.pTexture, &state.fWidth, &state.fHeight);
+        }
+        else if (!slot.strTexture.empty())
+        {
+            this->bTexturesMissing = true;
+        }
+
+        // the maps are separate textures that may arrive after the picture: keep looking while the file lists one
+        state.bNormal = false;
+        state.bMask = false;
+        if (this->bShimmer && pTextures)
+        {
+            state.bNormal = pTextures->get(state.strNormalKey) != nullptr;
+            state.bMask = pTextures->get(state.strMaskKey) != nullptr;
+            // not for ever: a group that did not ask for the maps (addRig without bWithMaps) never gets them
+            if (state.bMapsDeclared && !state.bNormal && this->nWaitFrames < WARN_AFTER_FRAMES) this->bTexturesMissing = true;
+        }
+    }
+
+    if (this->bTexturesMissing && ++this->nWaitFrames == WARN_AFTER_FRAMES)
+    {
+        for (size_t i = 0; i < this->vecSlot.size(); i++)
+        {
+            if (!this->vecSlot[i].pTexture && !this->pData->vecSlot[i].strTexture.empty())
+            {
+                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "[RigRenderer] rig '%s': texture '%s' of slot '%s' is not loaded",
+                    this->strRigKey.c_str(), this->pData->vecSlot[i].strTexture.c_str(), this->pData->vecSlot[i].strName.c_str());
+            }
+            else if (this->bShimmer && this->vecSlot[i].bMapsDeclared && !this->vecSlot[i].bNormal)
+            {
+                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "[RigRenderer] rig '%s': the normal map '%s' of slot '%s' is not loaded "
+                    "(ResourceGroup::addRig needs bWithMaps = true), the slot is drawn plain",
+                    this->strRigKey.c_str(), this->vecSlot[i].strNormalKey.c_str(), this->pData->vecSlot[i].strName.c_str());
+            }
+        }
+    }
+}
+
+RigPose* RigRenderer::getPose()
+{
+    this->resolve();
+    return this->pPose;
+}
+
+Vector2D RigRenderer::screenToRig(const Vector2D& screenPoint) const
+{
+    return this->matRoot.inverse().transformPoint(screenPoint);
+}
+
+// perform: O(B + S)
+void RigRenderer::perform()
+{
+    if (!this->resolve()) return;
+    if (this->bTexturesMissing || this->nTextureEpoch != TextureManager::getEpoch()) this->refreshTextures();
+
+    AGameObject* pOwner = this->getOwner();
+
+    // The owner's transform is the root of the pose (rotation counter-clockwise, like AGameObject::getRot()), in
+    // screen space from here on: every corner below is already a screen position.
+    const Vector2D ownerPos = pOwner->getPos();
+    const Vector2D ownerScale = pOwner->getScale();
+    if (pOwner->getIsScreenObject())
+    {
+        this->matRoot = RigMatrix::fromTRS(ownerPos, pOwner->getRot(), ownerScale);
+    }
+    else
+    {
+        // The camera tells where the object stands (one point), how much it magnifies and how much it turns (what it does
+        // to a step along each axis). Its reflection is left out on purpose: SpriteRenderer never mirrors a sprite either,
+        // and a camera whose world y points up would otherwise show the rig upside down.
+        Camera* pCam = CameraManager::getInstance()->getCurrentCamera();
+        const Vector2D screen = pCam->worldToScreenPoint(ownerPos);
+        const Vector2D axisX = pCam->worldToScreenPoint(ownerPos + Vector2D(1.0f, 0.0f)) - screen;
+        const Vector2D axisY = pCam->worldToScreenPoint(ownerPos + Vector2D(0.0f, 1.0f)) - screen;
+        const float fZoomX = std::sqrt(axisX.x * axisX.x + axisX.y * axisX.y);
+        const float fZoomY = std::sqrt(axisY.x * axisY.x + axisY.y * axisY.y);
+        const float fCameraAngle = std::atan2(-axisX.y, axisX.x) * RIG_RAD_TO_DEG;
+
+        this->matRoot = RigMatrix::fromTRS(screen, pOwner->getRot() + fCameraAngle,
+            Vector2D(ownerScale.x * fZoomX, ownerScale.y * fZoomY));
+    }
+
+    this->pPose->setRootMatrix(this->matRoot);
+    this->pPose->updateWorld();
+
+    const float fTintR = this->mColor.r / 255.0f;
+    const float fTintG = this->mColor.g / 255.0f;
+    const float fTintB = this->mColor.b / 255.0f;
+    const float fTintA = this->mColor.a / 255.0f;
+
+    this->vecVertex.clear();
+    this->vecIndex.clear();
+    SDL_Texture* pBatchTexture = nullptr;
+    ShaderMaterial* pBatchMaterial = nullptr;
+    float fBatchPhase = -1.0f;
+    float fBatchFlipX = 1.0f;
+    ShaderManager* pShaders = this->bShimmer ? ShaderManager::getInstance() : nullptr;
+    const bool bShaders = pShaders && pShaders->isSupported();
+
+    for (size_t i = 0; i < this->vecSlot.size(); i++)
+    {
+        const SlotState& state = this->vecSlot[i];
+        if (!state.bVisible || !state.pTexture) continue;
+
+        const RigSlotData& slot = this->pData->vecSlot[i];
+        const float fAlpha = slot.color.a * fTintA;
+        if (fAlpha <= 0.0f) continue;
+
+        // slot space -> world: the bone's world matrix, then the slot's own placement on the bone
+        const RigMatrix matrix = this->pPose->getWorld(slot.nBone) * RigMatrix::fromTRS(slot.offset, slot.fRotation, slot.scale);
+
+        // the corners of the picture, the pivot being the point that sits on the bone (y is down, like the texture)
+        const float fLeft = -slot.pivot.x * state.fWidth;
+        const float fRight = (1.0f - slot.pivot.x) * state.fWidth;
+        const float fTop = -slot.pivot.y * state.fHeight;
+        const float fBottom = (1.0f - slot.pivot.y) * state.fHeight;
+        const float afCornerX[4] = { fLeft, fRight, fRight, fLeft };
+        const float afCornerY[4] = { fTop, fTop, fBottom, fBottom };
+        const float afU[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
+        const float afV[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+
+        SDL_Vertex aVertex[4];
+        float fMinX = 0.0f, fMinY = 0.0f, fMaxX = 0.0f, fMaxY = 0.0f;
+
+        for (int c = 0; c < 4; c++)
+        {
+            const Vector2D point = matrix.transformPoint(Vector2D(afCornerX[c], afCornerY[c]));
+
+            aVertex[c].position.x = point.x;
+            aVertex[c].position.y = point.y;
+            aVertex[c].color.r = slot.color.r * fTintR;
+            aVertex[c].color.g = slot.color.g * fTintG;
+            aVertex[c].color.b = slot.color.b * fTintB;
+            aVertex[c].color.a = fAlpha;
+            aVertex[c].tex_coord.x = afU[c];
+            aVertex[c].tex_coord.y = afV[c];
+
+            if (c == 0)
+            {
+                fMinX = fMaxX = point.x;
+                fMinY = fMaxY = point.y;
+            }
+            else
+            {
+                fMinX = std::min(fMinX, point.x);
+                fMaxX = std::max(fMaxX, point.x);
+                fMinY = std::min(fMinY, point.y);
+                fMaxY = std::max(fMaxY, point.y);
+            }
+        }
+
+        // nothing of this slot is on the screen
+        SDL_FRect bounds = { fMinX, fMinY, fMaxX - fMinX, fMaxY - fMinY };
+        if (!this->inCameraView(bounds)) continue;
+
+        // A slot with a normal map runs through the shader (as a sprite does: always when it has the map, without one only
+        // while a sweep passes); phase -1 = no sweep.
+        ShaderMaterial* pMaterial = nullptr;
+        float fPhase = -1.0f;
+        if (bShaders)
+        {
+            const bool bSweeping = this->bSweep && this->getShimmerPhase((float)i * this->fShimmerStagger, fPhase);
+            if (!bSweeping) fPhase = -1.0f;
+
+            if (bSweeping || state.bNormal)
+            {
+                pMaterial = pShaders->getShimmerMaterial(state.bNormal ? state.strNormalKey : std::string(),
+                    state.bMask ? state.strMaskKey : std::string());
+            }
+        }
+
+        // a mirrored part (a negative scale somewhere up the chain) flips the normals; the shader cannot turn them with the
+        // part, which is exact in the setup pose (the slots turn back by their bones) and a little off for a part that swings far
+        const float fFlipX = (matrix.a * matrix.d - matrix.b * matrix.c) < 0.0f ? -1.0f : 1.0f;
+
+        // a different texture, or a slot with a material (its uniforms are its own), ends the current run
+        if (pMaterial || pBatchMaterial || state.pTexture != pBatchTexture)
+        {
+            this->drawBatch(pBatchTexture, pBatchMaterial, fBatchPhase, fBatchFlipX);
+            pBatchTexture = state.pTexture;
+            pBatchMaterial = pMaterial;
+            fBatchPhase = fPhase;
+            fBatchFlipX = fFlipX;
+        }
+
+        const int nBase = (int)this->vecVertex.size();
+        for (int c = 0; c < 4; c++) this->vecVertex.push_back(aVertex[c]);
+        this->vecIndex.push_back(nBase);
+        this->vecIndex.push_back(nBase + 1);
+        this->vecIndex.push_back(nBase + 2);
+        this->vecIndex.push_back(nBase);
+        this->vecIndex.push_back(nBase + 2);
+        this->vecIndex.push_back(nBase + 3);
+    }
+
+    this->drawBatch(pBatchTexture, pBatchMaterial, fBatchPhase, fBatchFlipX);
+}
+
+// drawBatch: one SDL_RenderGeometry call for the quads collected so far, with the material bound around it when there is one
+void RigRenderer::drawBatch(SDL_Texture* pTexture, ShaderMaterial* pMaterial, float fPhase, float fFlipX)
+{
+    if (pTexture && !this->vecVertex.empty())
+    {
+        // the vertices carry the colour; a colour or alpha mod left on the texture by a sprite would be applied twice
+        SDL_SetTextureColorMod(pTexture, 255, 255, 255);
+        SDL_SetTextureAlphaMod(pTexture, 255);
+
+        if (pMaterial)
+        {
+            ShimmerUniforms u = this->bHasStyle ? this->style : ShaderManager::getInstance()->getDefaultStyle();
+            u.phase = fPhase;
+            u.flipX = fFlipX;
+            u.flipY = 1.0f;
+            pMaterial->setShimmerUniforms(u);
+            pMaterial->bind(this->pRenderer);
+        }
+
+        if (!SDL_RenderGeometry(this->pRenderer, pTexture, this->vecVertex.data(), (int)this->vecVertex.size(),
+            this->vecIndex.data(), (int)this->vecIndex.size()))
+        {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "[RigRenderer] SDL_RenderGeometry failed: %s", SDL_GetError());
+        }
+
+        if (pMaterial) ShaderMaterial::unbind(this->pRenderer);
+    }
+
+    this->vecVertex.clear();
+    this->vecIndex.clear();
+}
+
+// setLit / setShimmer: the maps may not be looked up yet, so the next draw looks again
+void RigRenderer::setLit(bool bEnabled)
+{
+    this->bShimmer = bEnabled;
+    this->bSweep = false;
+    this->bTexturesMissing = true;
+    this->nWaitFrames = 0;
+}
+
+void RigRenderer::setShimmer(bool bEnabled)
+{
+    this->bShimmer = bEnabled;
+    this->bSweep = true;
+    this->bTexturesMissing = true;
+    this->nWaitFrames = 0;
+}
+
+void RigRenderer::setShimmerTiming(float fSpeed, float fCooldown, float fOffset)
+{
+    this->fShimmerSpeed = fSpeed;
+    this->fShimmerCooldown = fCooldown;
+    this->fShimmerOffset = fOffset;
+}
+
+void RigRenderer::setShimmerStyle(const ShimmerUniforms& style)
+{
+    this->style = style;
+    this->bHasStyle = true;
+}
+
+// Sweep timing comes from the clock, like on a sprite: every cycle is one sweep (1 / speed seconds) followed by the
+// cooldown. False while resting.
+bool RigRenderer::getShimmerPhase(float fExtraOffset, float& fPhase) const
+{
+    if (this->fShimmerSpeed <= 0.0f) return false;
+
+    const double dSweep = 1.0 / this->fShimmerSpeed;
+    const double dCycle = dSweep + this->fShimmerCooldown;
+    const double dTime = std::fmod((double)SDL_GetTicks() / 1000.0 + this->fShimmerOffset + fExtraOffset, dCycle);
+    if (dTime >= dSweep) return false;
+
+    fPhase = (float)(dTime / dSweep);
+    return true;
+}
+
+// findSlot: O(S). Needs the rig to be loaded.
+int RigRenderer::findSlot(const std::string& strSlotName) const
+{
+    return this->pData ? this->pData->findSlot(strSlotName) : -1;
+}
+
+void RigRenderer::setSlotVisible(int nSlot, bool bVisible)
+{
+    if (nSlot < 0 || nSlot >= (int)this->vecSlot.size()) return;
+    this->vecSlot[nSlot].bVisible = bVisible;
+}
+
+void RigRenderer::setSlotVisible(const std::string& strSlotName, bool bVisible)
+{
+    this->resolve();
+    this->setSlotVisible(this->findSlot(strSlotName), bVisible);
+}
+
+bool RigRenderer::isSlotVisible(int nSlot) const
+{
+    return nSlot >= 0 && nSlot < (int)this->vecSlot.size() && this->vecSlot[nSlot].bVisible;
+}

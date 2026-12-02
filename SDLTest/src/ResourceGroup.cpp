@@ -8,6 +8,7 @@
 #include "FontManager.h"
 #include "DataAssetManager.h"
 #include "ShaderManager.h"
+#include "RigManager.h"
 #include "AssetTimer.h"
 #include "ThreadGuard.h"
 #include "ResourceLoader.h"
@@ -153,6 +154,17 @@ ResourceGroup& ResourceGroup::addDataAsset(const std::string& strKey, std::funct
     return *this;
 }
 
+ResourceGroup& ResourceGroup::addRig(const std::string& strPath, const std::string& strKey, bool bWithMaps)
+{
+    Item item;
+    item.kind = Kind::RIG;
+    item.strPath = strPath;
+    item.strKey = strKey;
+    item.bWithMaps = bWithMaps;
+    this->vecItem.push_back(item);
+    return *this;
+}
+
 // loadAll: O(N) over the declared items, plus whatever each load costs. The
 // "group" line of the load-time log is the total for this group.
 bool ResourceGroup::loadAll()
@@ -166,20 +178,23 @@ bool ResourceGroup::loadAll()
     ASSET_TIMER_OUTER("group", this->strName);
 
     this->nFailed = 0;
-    for (Item& item : this->vecItem)
+    // index based: a loaded rig appends the items of the textures it lists, and they are loaded by this same loop
+    for (size_t i = 0; i < this->vecItem.size(); i++)
     {
-        if (item.bHeld) continue;
+        if (this->vecItem[i].bHeld) continue;
 
-        if (this->acquire(item))
+        if (this->acquire(this->vecItem[i]))
         {
-            item.bHeld = true;
+            this->vecItem[i].bHeld = true;
             this->nHeld++;
+
+            if (this->vecItem[i].kind == Kind::RIG) this->addRigTextures(i, false);
         }
         else
         {
             this->nFailed++;
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                "[ResourceGroup] '%s': could not load '%s'", this->strName.c_str(), item.strKey.c_str());
+                "[ResourceGroup] '%s': could not load '%s'", this->strName.c_str(), this->vecItem[i].strKey.c_str());
         }
     }
 
@@ -218,6 +233,11 @@ void ResourceGroup::releaseAll()
         item.bHeld = false;
         this->nHeld--;
     }
+
+    // the textures a rig added are given back above; the items go too, so the next load reads the rig's list again
+    this->vecItem.erase(std::remove_if(this->vecItem.begin(), this->vecItem.end(),
+        [](const Item& item) { return item.bDependent; }), this->vecItem.end());
+
     this->nFailed = 0;
     this->nUsers = 0;
 }
@@ -312,6 +332,7 @@ void ResourceGroup::loadAsync(DoneCallback onDone, int nPriority)
     this->nAsyncFinished = 0;
     this->nAsyncBytes = 0;
     this->dAsyncStartMs = ASSET_TIMER_NOW();
+    this->nAsyncPriority = nPriority;
 
     // count first, so an item that ends at once (no loader: it is loaded on the spot) cannot
     // end the whole load before the others have been started
@@ -394,6 +415,14 @@ bool ResourceGroup::startAsync(size_t nIndex, int nPriority)
         return true;
     }
 
+    case Kind::RIG:
+    {
+        RigManager* pRigs = RigManager::getInstance();
+        if (!pRigs) return false;
+        static_cast<AResourceManager*>(pRigs)->loadAsync(item.strPath, item.strKey, nPriority, onFinished);
+        return true;
+    }
+
     case Kind::DATA_ASSET:
     {
         // a code-defined asset is made by its factory, on this thread, at once
@@ -431,7 +460,30 @@ void ResourceGroup::onAsyncItem(size_t nIndex, JobResult result)
             "[ResourceGroup] '%s': could not load '%s'", this->strName.c_str(), item.strKey.c_str());
     }
 
-    if (this->nPendingAsync == 0) this->finishAsync();
+    // a rig brings the textures it lists: they become items of this group and are started now. They are
+    // counted before the first one starts, so one that ends at once cannot end the whole load early.
+    // (item is not used after this: the list may have grown)
+    std::vector<size_t> vecStart;
+    if (result == JobResult::LOADED && this->vecItem[nIndex].kind == Kind::RIG)
+    {
+        vecStart = this->addRigTextures(nIndex, true);
+    }
+
+    if (this->nPendingAsync == 0)
+    {
+        this->finishAsync();
+        return;
+    }
+
+    const unsigned nGeneration = this->pAsync->nGeneration;
+    for (size_t nStart : vecStart)
+    {
+        // the load can be abandoned from a callback (releaseAll) while this loop runs
+        if (this->pAsync->nGeneration != nGeneration) return;
+        if (!this->vecItem[nStart].bRequested) continue;
+
+        if (!this->startAsync(nStart, this->nAsyncPriority)) this->onAsyncItem(nStart, JobResult::FAILED);
+    }
 }
 
 // the callbacks may release this group or start another load, so they run from a copy
@@ -488,6 +540,7 @@ AResourceManager* ResourceGroup::getManager(const Item& item) const
     case Kind::AUDIO:          return AudioManager::hasInstance() ? AudioManager::getInstance() : nullptr;
     case Kind::FONT:           return FontManager::getInstance();
     case Kind::DATA_ASSET:     return DataAssetManager::getInstance();
+    case Kind::RIG:            return RigManager::getInstance();
     }
     return nullptr;
 }
@@ -529,6 +582,12 @@ bool ResourceGroup::acquire(Item& item)
         return pFonts && pFonts->acquire(item.strPath, item.strKey, item.vecSize);
     }
 
+    case Kind::RIG:
+    {
+        RigManager* pRigs = RigManager::getInstance();
+        return pRigs && static_cast<AResourceManager*>(pRigs)->load(item.strPath, item.strKey);
+    }
+
     case Kind::DATA_ASSET:
     {
         DataAssetManager* pAssets = DataAssetManager::getInstance();
@@ -553,7 +612,64 @@ void ResourceGroup::release(Item& item)
     case Kind::AUDIO:          pManager = AudioManager::hasInstance() ? AudioManager::getInstance() : nullptr; break;
     case Kind::FONT:           pManager = FontManager::getInstance(); break;
     case Kind::DATA_ASSET:     pManager = DataAssetManager::getInstance(); break;
+    case Kind::RIG:            pManager = RigManager::getInstance(); break;
     }
 
     if (pManager) pManager->release(item.strKey);
+}
+
+// addRigTextures: the rig at nRigIndex is loaded; adds one item per texture it lists that this group does not
+// have yet, marked dependent, and with bWithMaps one more for its normal map and one for its mask (the keys the
+// gems use). With bAsync the items are counted as requested (the caller starts them). Returns their indices.
+// O(T x N) for T listed textures and N items.
+std::vector<size_t> ResourceGroup::addRigTextures(size_t nRigIndex, bool bAsync)
+{
+    std::vector<size_t> vecAdded;
+
+    RigManager* pRigs = RigManager::getInstance();
+    const RigData* pData = pRigs ? pRigs->getData(this->vecItem[nRigIndex].strKey) : nullptr;
+    if (!pData) return vecAdded;
+
+    // taken before the list grows: it may move
+    ShaderManager* pShaders = ShaderManager::getInstance();
+    const bool bMaps = this->vecItem[nRigIndex].bWithMaps && pShaders && pShaders->isSupported();
+
+    auto addTexture = [&](const std::string& strKey, const std::string& strPath)
+    {
+        if (strPath.empty()) return;
+
+        for (const Item& other : this->vecItem)
+        {
+            if (other.kind == Kind::TEXTURE && other.strKey == strKey) return;   // the group has it already
+        }
+
+        Item item;
+        item.kind = Kind::TEXTURE;
+        item.strPath = strPath;
+        item.strKey = strKey;
+        item.bDependent = true;
+
+        if (bAsync)
+        {
+            item.bRequested = true;
+            this->nPendingAsync++;
+            this->nAsyncTotal++;
+        }
+
+        this->vecItem.push_back(item);
+        vecAdded.push_back(this->vecItem.size() - 1);
+    };
+
+    for (const RigTextureRef& texture : pData->vecTexture)
+    {
+        addTexture(texture.strKey, texture.strPath);
+
+        if (bMaps)
+        {
+            addTexture(texture.strKey + ShaderManager::normalSuffix(), texture.strNormalPath);
+            addTexture(texture.strKey + ShaderManager::maskSuffix(), texture.strMaskPath);
+        }
+    }
+
+    return vecAdded;
 }

@@ -1,0 +1,35 @@
+{
+  "origin": { "x": 186, "y": 414 },
+  "bones": [
+    { "name": "root",          "parent": null,    "x": 186, "y": 414, "rotation": 90,   "length": 30 },
+    { "name": "torso",         "parent": "root",  "x": 186, "y": 404, "rotation": 90,   "length": 140 },
+    { "name": "head",          "parent": "torso", "x": 184, "y": 262, "rotation": 90,   "length": 175 },
+    { "name": "hair_below",    "parent": "head",  "x": 184, "y": 150, "rotation": 90,   "length": 60 },
+    { "name": "hair",          "parent": "head",  "x": 184, "y": 150, "rotation": 90,   "length": 60 },
+    { "name": "ear_l",         "parent": "head",  "x": 262, "y": 200, "rotation": 0,    "length": 20 },
+    { "name": "ear_r",         "parent": "head",  "x": 109, "y": 201, "rotation": 180,  "length": 20 },
+    { "name": "eyebrow_l",     "parent": "head",  "x": 225, "y": 157, "rotation": 0,    "length": 20 },
+    { "name": "eyebrow_r",     "parent": "head",  "x": 147, "y": 157, "rotation": 0,    "length": 20 },
+    { "name": "eye_l",         "parent": "head",  "x": 221, "y": 190, "rotation": 0,    "length": 20 },
+    { "name": "eye_r",         "parent": "head",  "x": 150, "y": 190, "rotation": 0,    "length": 20 },
+    { "name": "pupil_l",       "parent": "eye_l", "x": 221.5, "y": 190, "rotation": 0,  "length": 12 },
+    { "name": "pupil_r",       "parent": "eye_r", "x": 150.5, "y": 190, "rotation": 0,  "length": 12 },
+    { "name": "nose",          "parent": "head",  "x": 184, "y": 211, "rotation": 0,    "length": 15 },
+    { "name": "mouth",         "parent": "head",  "x": 184, "y": 238, "rotation": 0,    "length": 20 },
+    { "name": "arm_l",         "parent": "torso", "x": 209, "y": 283, "rotation": -46,  "length": 130 },
+    { "name": "hand_l",        "parent": "arm_l", "x": 293, "y": 370, "rotation": -46,  "length": 45 },
+    { "name": "arm_r",         "parent": "torso", "x": 160, "y": 283, "rotation": -134, "length": 135 },
+    { "name": "hand_r",        "parent": "arm_r", "x": 70,  "y": 372, "rotation": -134, "length": 45 },
+    { "name": "tail",          "parent": "root",  "x": 200, "y": 420, "rotation": 139,  "length": 185 }
+  ],
+  "layers": {
+    "eye_l_front": "eye_l", "eye_r_front": "eye_r",
+    "eye_l_spec": "pupil_l", "eye_r_spec": "pupil_r",
+    "eyelid_l_front": "eye_l", "eyelid_r_front": "eye_r"
+  },
+  "default": "root",
+  "moveAbove": {
+    "head_front": [ "eye_l_front", "eye_r_front", "pupil_l", "pupil_r", "eye_l_spec", "eye_r_spec", "eyelid_l_front", "eyelid_r_front" ]
+  },
+  "hidden": [ "mouth_01_34", "mouth_02_front", "mouth_03", "hand_l_closed", "hand_r_closed", "eyelid_l_front", "eyelid_r_front" ]
+}

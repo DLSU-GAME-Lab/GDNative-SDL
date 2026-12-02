@@ -50,6 +50,8 @@
 #include "ResourceLoader.h"
 #include "ThreadGuard.h"
 #include "AppLifecycle.h"
+#include "RigSelfTest.h"
+#include "RigLoadTest.h"
 #include <iostream>
 #include <streambuf>
 
@@ -145,6 +147,10 @@ Runner::Runner()
 #endif
 
 	this->registerScenes();
+
+	// TEMPORARY (Rig steps 1 and 2): remove once the tests have passed on both platforms
+	RigSelfTest::run();
+	RigLoadTest::run();
 }
 
 // ------- DESTRUCTOR -------

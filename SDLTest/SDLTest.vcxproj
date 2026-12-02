@@ -104,7 +104,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)SDLTest\SDL\include;$(SolutionDir)SDLTest\include;$(SolutionDir)SDLTest\SDL3_image\include;$(SolutionDir)SDLTest\imgui\include;$(SolutionDir)SDLTest\SDL3_ttf\include;$(SolutionDir)SDLTest\tweeny\include;$(SolutionDir)SDLTest\SDL3_mixer\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)SDLTest\SDL\include;$(SolutionDir)SDLTest\include;$(SolutionDir)SDLTest\SDL3_image\include;$(SolutionDir)SDLTest\imgui\include;$(SolutionDir)SDLTest\SDL3_ttf\include;$(SolutionDir)SDLTest\tweeny\include;$(SolutionDir)SDLTest\SDL3_mixer\include;$(SolutionDir)SDLTest\nlohmann\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
@@ -200,6 +200,16 @@
     <ClCompile Include="src\ResourceLoader.cpp" />
     <ClCompile Include="src\ResourceLoaderTest.cpp" />
     <ClCompile Include="src\ResourceStats.cpp" />
+    <ClCompile Include="src\Rig.cpp" />
+    <ClCompile Include="src\RigAnimator.cpp" />
+    <ClCompile Include="src\RigData.cpp" />
+    <ClCompile Include="src\RigLoadTest.cpp" />
+    <ClCompile Include="src\RigManager.cpp" />
+    <ClCompile Include="src\RigPose.cpp" />
+    <ClCompile Include="src\RigRenderer.cpp" />
+    <ClCompile Include="src\RigResource.cpp" />
+    <ClCompile Include="src\RigSelfTest.cpp" />
+    <ClCompile Include="src\RigSerializer.cpp" />
     <ClCompile Include="src\ShaderManager.cpp" />
     <ClCompile Include="src\ShaderMaterial.cpp" />
     <ClCompile Include="src\ShaderResource.cpp" />
@@ -330,7 +340,18 @@
     <ClInclude Include="include\ResourceGroup.h" />
     <ClInclude Include="include\ResourceLoader.h" />
     <ClInclude Include="include\ResourceStats.h" />
+    <ClInclude Include="include\Rig.h" />
+    <ClInclude Include="include\RigAnimator.h" />
+    <ClInclude Include="include\RigData.h" />
     <ClInclude Include="include\RigidBody.h" />
+    <ClInclude Include="include\RigLoadTest.h" />
+    <ClInclude Include="include\RigManager.h" />
+    <ClInclude Include="include\RigMatrix.h" />
+    <ClInclude Include="include\RigPose.h" />
+    <ClInclude Include="include\RigRenderer.h" />
+    <ClInclude Include="include\RigResource.h" />
+    <ClInclude Include="include\RigSelfTest.h" />
+    <ClInclude Include="include\RigSerializer.h" />
     <ClInclude Include="include\Runner.h" />
     <ClInclude Include="include\AScene.h" />
     <ClInclude Include="include\SceneManager.h" />

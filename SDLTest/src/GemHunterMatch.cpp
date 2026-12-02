@@ -2,6 +2,7 @@
 
 #include "TextureManager.h"
 #include "ShaderManager.h"
+#include "RigManager.h"
 #include "GameObjectManager.h"
 #include "SceneManager.h"
 #include "FontManager.h"
@@ -92,6 +93,7 @@ void GemHunterMatch::initializeSystems(SDL_Window* pWindow, SDL_Renderer* pRende
 	GameObjectManager::initialize();
 	SceneManager::initialize();
 	TextureManager::initialize(pRenderer);
+	RigManager::initialize();
 	ShaderManager::initialize(pRenderer);
 
 	RendererContext::initialize(pRenderer);
@@ -120,6 +122,7 @@ void GemHunterMatch::destroySystems()
 	UIManager::destroy();
 	ShaderManager::destroy();   // before TextureManager: materials reference textures
 	FontManager::destroy();     // its cached text textures go before the renderer does
+	RigManager::destroy();      // a rig holds no GPU object; the textures it lists belong to the groups
 	TextureManager::destroy();
 	CameraManager::destroy();
 	SceneManager::destroy();

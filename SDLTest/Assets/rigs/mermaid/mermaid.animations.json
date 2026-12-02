@@ -1,0 +1,173 @@
+{
+  "animations": [
+    {
+      "name": "wave",
+      "duration": 1.4,
+      "bones": [
+        {
+          "bone": "arm_r",
+          "rotate": [
+            {
+              "time": 0.0,
+              "value": 0,
+              "curve": "cubicOut"
+            },
+            {
+              "time": 0.3,
+              "value": -80,
+              "curve": "smooth"
+            },
+            {
+              "time": 0.5,
+              "value": -55,
+              "curve": "smooth"
+            },
+            {
+              "time": 0.7,
+              "value": -80,
+              "curve": "smooth"
+            },
+            {
+              "time": 0.9,
+              "value": -55,
+              "curve": "smooth"
+            },
+            {
+              "time": 1.1,
+              "value": -80,
+              "curve": "quadInOut"
+            },
+            {
+              "time": 1.4,
+              "value": 0
+            }
+          ]
+        },
+        {
+          "bone": "hand_r",
+          "rotate": [
+            {
+              "time": 0.3,
+              "value": 0,
+              "curve": "smooth"
+            },
+            {
+              "time": 0.5,
+              "value": 25,
+              "curve": "smooth"
+            },
+            {
+              "time": 0.7,
+              "value": -15,
+              "curve": "smooth"
+            },
+            {
+              "time": 0.9,
+              "value": 25,
+              "curve": "smooth"
+            },
+            {
+              "time": 1.1,
+              "value": 0,
+              "curve": "smooth"
+            },
+            {
+              "time": 1.4,
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "talk",
+      "duration": 0.6,
+      "bones": [
+        {
+          "bone": "mouth",
+          "scale": [
+            {
+              "time": 0.0,
+              "x": 1.0,
+              "y": 1.0,
+              "curve": "smooth"
+            },
+            {
+              "time": 0.15,
+              "x": 1.0,
+              "y": 0.35,
+              "curve": "smooth"
+            },
+            {
+              "time": 0.3,
+              "x": 1.0,
+              "y": 0.9,
+              "curve": "smooth"
+            },
+            {
+              "time": 0.45,
+              "x": 1.0,
+              "y": 0.5,
+              "curve": "smooth"
+            },
+            {
+              "time": 0.6,
+              "x": 1.0,
+              "y": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blink",
+      "duration": 0.25,
+      "bones": [
+        {
+          "bone": "eye_l",
+          "scale": [
+            {
+              "time": 0.0,
+              "x": 1.0,
+              "y": 1.0,
+              "curve": "quadIn"
+            },
+            {
+              "time": 0.09,
+              "x": 1.0,
+              "y": 0.08,
+              "curve": "quadOut"
+            },
+            {
+              "time": 0.25,
+              "x": 1.0,
+              "y": 1.0
+            }
+          ]
+        },
+        {
+          "bone": "eye_r",
+          "scale": [
+            {
+              "time": 0.0,
+              "x": 1.0,
+              "y": 1.0,
+              "curve": "quadIn"
+            },
+            {
+              "time": 0.09,
+              "x": 1.0,
+              "y": 0.08,
+              "curve": "quadOut"
+            },
+            {
+              "time": 0.25,
+              "x": 1.0,
+              "y": 1.0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

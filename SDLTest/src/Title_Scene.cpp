@@ -16,8 +16,8 @@
 #include "Rig.h"
 #include "RigAnimator.h"
 #include "CameraManager.h"
-#include "ShaderManager.h"
 #include "RigRenderer.h"
+#include "RigLighting.h"
 #include <cmath>
 #include <memory>
 Title_Scene::Title_Scene()
@@ -49,7 +49,7 @@ static ResourceGroup& getResources()
         resources.addTexture("Sprite_Bubble_Small.png", "Bubble");
         resources.addAudio("sounds/Music/Music_Loop.wav", "Music");
         resources.addFont("CurseCasual.ttf", 75);   // the text on the level buttons
-        resources.addRig("rigs/mermaid/mermaid.rig.json", "Mermaid", true);   // TEMPORARY (Rig steps 4, 5): true = with the normal maps and masks
+        resources.addRig("rigs/mermaid/mermaid.rig.json", "Mermaid", true);   // TEMPORARY (Rig steps 4 to 6): true = with the normal maps and masks
     }
     return resources;
 }
@@ -63,9 +63,6 @@ void Title_Scene::onLoadResources()
 void Title_Scene::onPrepareResources()
 {
     getResources().loadAsync();
-
-    // TEMPORARY (Rig step 5): the shimmer shader is read in the background, so the first lit rig does not wait for it
-    if (ShaderManager::getInstance()) ShaderManager::getInstance()->prefetchShimmer(0);
 
     // every level needs the shared gem group: warm it in the background while the title is showing,
     // so the first level does not wait for it. It is freed again if the player never starts a level.
@@ -183,10 +180,14 @@ void Title_Scene::onLoadObjects()
     GameObjectManager::getInstance()->addObject((AGameObject*)pRigScreen);
     pRigScreen->getRigAnimator()->play("idle", AnimationType::LOOP);
 
-    // the shader system, like the gems: lit by the normal maps and a highlight that sweeps over the parts one after the other
-    pRigScreen->getRigRenderer()->setShimmer(true);
-    pRigScreen->getRigRenderer()->setShimmerTiming(0.45f, 2.5f, 0.0f);
-    pRigScreen->getRigRenderer()->setShimmerStagger(0.05f);
+    // static lighting (Rig step 6): lights that stand in the world, the same file the preview tool reads
+    RigLighting lighting;
+    std::string strLightingError;
+    if (!RigLighting::load("rigs/mermaid/mermaid.lighting.json", lighting, &strLightingError))
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "[Rig test] %s", strLightingError.c_str());
+    }
+    pRigScreen->getRigRenderer()->setLighting(lighting);
 
     struct LookState { float fTime = 0.0f; int nPupilL = -2; int nPupilR = -2; int nHead = -2; int nEyeL = -2; int nEyeR = -2; };
     std::shared_ptr<LookState> pLook = std::make_shared<LookState>();
@@ -235,7 +236,7 @@ void Title_Scene::onLoadObjects()
     Rig* pRigWorld = new Rig("Mermaid_World", "Mermaid", worldPos, Vector2D(0.25f), 0.0f);
     GameObjectManager::getInstance()->addObject((AGameObject*)pRigWorld);
     pRigWorld->getRigAnimator()->play("wave", AnimationType::LOOP);
-    pRigWorld->getRigRenderer()->setLit(true);   // lit only, no sweep
+    pRigWorld->getRigRenderer()->setLighting(lighting);
 
     if (!AudioManager::getInstance()->isPlaying("BGM"))
         AudioManager::getInstance()->play(new AudioPlayer("Music", "BGM", AudioGroupTag::MUSIC, OnAudioFinished::LOOP));

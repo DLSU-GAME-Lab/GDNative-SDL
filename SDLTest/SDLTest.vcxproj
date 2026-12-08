@@ -203,6 +203,8 @@
     <ClCompile Include="src\Rig.cpp" />
     <ClCompile Include="src\RigAnimator.cpp" />
     <ClCompile Include="src\RigData.cpp" />
+    <ClCompile Include="src\RigLighting.cpp" />
+    <ClCompile Include="src\RigLightManager.cpp" />
     <ClCompile Include="src\RigLoadTest.cpp" />
     <ClCompile Include="src\RigManager.cpp" />
     <ClCompile Include="src\RigPose.cpp" />
@@ -344,6 +346,8 @@
     <ClInclude Include="include\RigAnimator.h" />
     <ClInclude Include="include\RigData.h" />
     <ClInclude Include="include\RigidBody.h" />
+    <ClInclude Include="include\RigLighting.h" />
+    <ClInclude Include="include\RigLightManager.h" />
     <ClInclude Include="include\RigLoadTest.h" />
     <ClInclude Include="include\RigManager.h" />
     <ClInclude Include="include\RigMatrix.h" />

@@ -3,6 +3,8 @@
 #include "RigData.h"
 #include "RigPose.h"
 #include "ShaderMaterial.h"
+#include "RigLighting.h"
+class RigLightMaterial;
 #include <SDL3/SDL.h>
 #include <string>
 #include <vector>
@@ -28,6 +30,11 @@
 // "<key>_Mask" of a slot's texture, which ResourceGroup::addRig(path, key, true) loads. A slot without a normal map
 // is drawn plain (or only while a sweep passes, like a sprite). A slot that uses the shader is drawn on its own with
 // the material bound around the draw; plain slots keep batching.
+//
+// The rig can also be lit by static lights (setLighting, see RigLighting and shaders/rig_lit.frag): the lights stand in the
+// world, so the shading stays where the lights are while the rig moves, turns, or a part swings. This needs the normal
+// maps and masks (ResourceGroup::addRig with bWithMaps) and the RigLightManager; a part without a normal map is lit as a
+// flat surface with no rim. When the lighting is on it takes the place of the shimmer shader.
 //
 // Main thread only (it draws).
 // ---------------------------------------------------------------------------
@@ -63,6 +70,9 @@ private:
     float fShimmerCooldown;        // seconds of rest between two sweeps
     float fShimmerOffset;          // seconds, so several rigs do not sweep together
     float fShimmerStagger;         // seconds added per slot, so the parts sweep one after the other
+
+    bool bLighting;                // static lights (setLighting)
+    RigLighting lighting;
 
     int nTextureEpoch;
     bool bTexturesMissing;         // a slot has no texture yet (still loading): look again next frame
@@ -112,9 +122,16 @@ public:
     void setShimmerStyle(const ShimmerUniforms& style);
     bool isShimmer() const { return this->bShimmer; }
 
+    // --- static lighting ---
+    // Lights the rig with these lights (a copy is kept). Fixed in the world: see RigLighting.
+    void setLighting(const RigLighting& lighting);
+    void clearLighting();
+    bool hasLighting() const { return this->bLighting; }
+    const RigLighting& getLighting() const { return this->lighting; }
+
 private:
     bool resolve();
     void refreshTextures();
-    void drawBatch(SDL_Texture* pTexture, ShaderMaterial* pMaterial, float fPhase, float fFlipX);
+    void drawBatch(SDL_Texture* pTexture, ShaderMaterial* pMaterial, float fPhase, float fFlipX, RigLightMaterial* pLitMaterial, const RigLightUniforms* pLitUniforms);
     bool getShimmerPhase(float fExtraOffset, float& fPhase) const;
 };

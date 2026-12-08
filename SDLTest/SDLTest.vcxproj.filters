@@ -450,6 +450,12 @@
     <ClCompile Include="src\RigAnimator.cpp">
       <Filter>Component\Animation</Filter>
     </ClCompile>
+    <ClCompile Include="src\RigLighting.cpp">
+      <Filter>Singleton\Rig</Filter>
+    </ClCompile>
+    <ClCompile Include="src\RigLightManager.cpp">
+      <Filter>Singleton\Rig</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\Runner.h">
@@ -877,6 +883,12 @@
     </ClInclude>
     <ClInclude Include="include\RigAnimator.h">
       <Filter>Component\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RigLighting.h">
+      <Filter>Singleton\Rig</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RigLightManager.h">
+      <Filter>Singleton\Rig</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

@@ -7,6 +7,7 @@
 #include "RigManager.h"
 #include "TextureManager.h"
 #include "ShaderManager.h"
+#include "RigLightManager.h"
 #include "AGameObject.h"
 #include <algorithm>
 #include <cmath>
@@ -14,7 +15,7 @@
 RigRenderer::RigRenderer(const std::string& strRigKey)
     : ARenderer("RigRenderer"), strRigKey(strRigKey), pData(nullptr), pPose(nullptr),
     bShimmer(false), bSweep(false), bHasStyle(false), fShimmerSpeed(0.45f), fShimmerCooldown(5.0f),
-    fShimmerOffset(0.0f), fShimmerStagger(0.0f), nTextureEpoch(0), bTexturesMissing(true), nWaitFrames(0)
+    fShimmerOffset(0.0f), fShimmerStagger(0.0f), bLighting(false), nTextureEpoch(0), bTexturesMissing(true), nWaitFrames(0)
 {}
 
 RigRenderer::~RigRenderer()
@@ -95,7 +96,7 @@ void RigRenderer::refreshTextures()
         // the maps are separate textures that may arrive after the picture: keep looking while the file lists one
         state.bNormal = false;
         state.bMask = false;
-        if (this->bShimmer && pTextures)
+        if ((this->bShimmer || this->bLighting) && pTextures)
         {
             state.bNormal = pTextures->get(state.strNormalKey) != nullptr;
             state.bMask = pTextures->get(state.strMaskKey) != nullptr;
@@ -113,7 +114,7 @@ void RigRenderer::refreshTextures()
                 SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "[RigRenderer] rig '%s': texture '%s' of slot '%s' is not loaded",
                     this->strRigKey.c_str(), this->pData->vecSlot[i].strTexture.c_str(), this->pData->vecSlot[i].strName.c_str());
             }
-            else if (this->bShimmer && this->vecSlot[i].bMapsDeclared && !this->vecSlot[i].bNormal)
+            else if ((this->bShimmer || this->bLighting) && this->vecSlot[i].bMapsDeclared && !this->vecSlot[i].bNormal)
             {
                 SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "[RigRenderer] rig '%s': the normal map '%s' of slot '%s' is not loaded "
                     "(ResourceGroup::addRig needs bWithMaps = true), the slot is drawn plain",
@@ -146,6 +147,7 @@ void RigRenderer::perform()
     // screen space from here on: every corner below is already a screen position.
     const Vector2D ownerPos = pOwner->getPos();
     const Vector2D ownerScale = pOwner->getScale();
+    float fCameraAngle = 0.0f;   // the lights stand in the world: the camera turns them with the scene
     if (pOwner->getIsScreenObject())
     {
         this->matRoot = RigMatrix::fromTRS(ownerPos, pOwner->getRot(), ownerScale);
@@ -161,7 +163,7 @@ void RigRenderer::perform()
         const Vector2D axisY = pCam->worldToScreenPoint(ownerPos + Vector2D(0.0f, 1.0f)) - screen;
         const float fZoomX = std::sqrt(axisX.x * axisX.x + axisX.y * axisX.y);
         const float fZoomY = std::sqrt(axisY.x * axisY.x + axisY.y * axisY.y);
-        const float fCameraAngle = std::atan2(-axisX.y, axisX.x) * RIG_RAD_TO_DEG;
+        fCameraAngle = std::atan2(-axisX.y, axisX.x) * RIG_RAD_TO_DEG;
 
         this->matRoot = RigMatrix::fromTRS(screen, pOwner->getRot() + fCameraAngle,
             Vector2D(ownerScale.x * fZoomX, ownerScale.y * fZoomY));
@@ -181,8 +183,12 @@ void RigRenderer::perform()
     ShaderMaterial* pBatchMaterial = nullptr;
     float fBatchPhase = -1.0f;
     float fBatchFlipX = 1.0f;
+    RigLightMaterial* pBatchLit = nullptr;
+    RigLightUniforms batchUniforms;
     ShaderManager* pShaders = this->bShimmer ? ShaderManager::getInstance() : nullptr;
     const bool bShaders = pShaders && pShaders->isSupported();
+    RigLightManager* pLights = this->bLighting ? RigLightManager::getInstance() : nullptr;
+    const bool bLights = pLights && pLights->isSupported();
 
     for (size_t i = 0; i < this->vecSlot.size(); i++)
     {
@@ -240,11 +246,35 @@ void RigRenderer::perform()
         SDL_FRect bounds = { fMinX, fMinY, fMaxX - fMinX, fMaxY - fMinY };
         if (!this->inCameraView(bounds)) continue;
 
-        // A slot with a normal map runs through the shader (as a sprite does: always when it has the map, without one only
-        // while a sweep passes); phase -1 = no sweep.
+        // The static lighting, when it is on: a part without a normal map is lit as a flat surface (empty key), without a
+        // mask it has no rim. The material takes the part's own uniforms: where its x and y axes point on the screen (the
+        // normals are turned with them, a mirrored part flips them) and the lights as the camera sees them.
+        RigLightMaterial* pLit = nullptr;
+        RigLightUniforms litUniforms;
+        if (bLights)
+        {
+            pLit = pLights->getMaterial(state.bNormal ? state.strNormalKey : std::string(), state.bMask ? state.strMaskKey : std::string());
+            if (pLit)
+            {
+                const float fLengthX = std::sqrt(matrix.a * matrix.a + matrix.b * matrix.b);
+                const float fLengthY = std::sqrt(matrix.c * matrix.c + matrix.d * matrix.d);
+                float afOrientation[4] = { 1.0f, 0.0f, 0.0f, 1.0f };
+                if (fLengthX > 1e-6f && fLengthY > 1e-6f)
+                {
+                    afOrientation[0] = matrix.a / fLengthX;
+                    afOrientation[1] = matrix.b / fLengthX;
+                    afOrientation[2] = matrix.c / fLengthY;
+                    afOrientation[3] = matrix.d / fLengthY;
+                }
+                this->lighting.pack(afOrientation, fCameraAngle, litUniforms);
+            }
+        }
+
+        // A slot with a normal map runs through the shimmer shader (as a sprite does: always when it has the map, without one only
+        // while a sweep passes); phase -1 = no sweep. Not when the lighting took the slot.
         ShaderMaterial* pMaterial = nullptr;
         float fPhase = -1.0f;
-        if (bShaders)
+        if (bShaders && !pLit)
         {
             const bool bSweeping = this->bSweep && this->getShimmerPhase((float)i * this->fShimmerStagger, fPhase);
             if (!bSweeping) fPhase = -1.0f;
@@ -261,13 +291,15 @@ void RigRenderer::perform()
         const float fFlipX = (matrix.a * matrix.d - matrix.b * matrix.c) < 0.0f ? -1.0f : 1.0f;
 
         // a different texture, or a slot with a material (its uniforms are its own), ends the current run
-        if (pMaterial || pBatchMaterial || state.pTexture != pBatchTexture)
+        if (pMaterial || pLit || pBatchMaterial || pBatchLit || state.pTexture != pBatchTexture)
         {
-            this->drawBatch(pBatchTexture, pBatchMaterial, fBatchPhase, fBatchFlipX);
+            this->drawBatch(pBatchTexture, pBatchMaterial, fBatchPhase, fBatchFlipX, pBatchLit, &batchUniforms);
             pBatchTexture = state.pTexture;
             pBatchMaterial = pMaterial;
             fBatchPhase = fPhase;
             fBatchFlipX = fFlipX;
+            pBatchLit = pLit;
+            if (pLit) batchUniforms = litUniforms;
         }
 
         const int nBase = (int)this->vecVertex.size();
@@ -280,11 +312,11 @@ void RigRenderer::perform()
         this->vecIndex.push_back(nBase + 3);
     }
 
-    this->drawBatch(pBatchTexture, pBatchMaterial, fBatchPhase, fBatchFlipX);
+    this->drawBatch(pBatchTexture, pBatchMaterial, fBatchPhase, fBatchFlipX, pBatchLit, &batchUniforms);
 }
 
 // drawBatch: one SDL_RenderGeometry call for the quads collected so far, with the material bound around it when there is one
-void RigRenderer::drawBatch(SDL_Texture* pTexture, ShaderMaterial* pMaterial, float fPhase, float fFlipX)
+void RigRenderer::drawBatch(SDL_Texture* pTexture, ShaderMaterial* pMaterial, float fPhase, float fFlipX, RigLightMaterial* pLitMaterial, const RigLightUniforms* pLitUniforms)
 {
     if (pTexture && !this->vecVertex.empty())
     {
@@ -301,6 +333,11 @@ void RigRenderer::drawBatch(SDL_Texture* pTexture, ShaderMaterial* pMaterial, fl
             pMaterial->setShimmerUniforms(u);
             pMaterial->bind(this->pRenderer);
         }
+        else if (pLitMaterial)
+        {
+            pLitMaterial->setUniforms(*pLitUniforms);
+            pLitMaterial->bind(this->pRenderer);
+        }
 
         if (!SDL_RenderGeometry(this->pRenderer, pTexture, this->vecVertex.data(), (int)this->vecVertex.size(),
             this->vecIndex.data(), (int)this->vecIndex.size()))
@@ -309,10 +346,25 @@ void RigRenderer::drawBatch(SDL_Texture* pTexture, ShaderMaterial* pMaterial, fl
         }
 
         if (pMaterial) ShaderMaterial::unbind(this->pRenderer);
+        else if (pLitMaterial) RigLightMaterial::unbind(this->pRenderer);
     }
 
     this->vecVertex.clear();
     this->vecIndex.clear();
+}
+
+// setLighting: the maps may not be looked up yet, so the next draw looks again
+void RigRenderer::setLighting(const RigLighting& lighting)
+{
+    this->lighting = lighting;
+    this->bLighting = true;
+    this->bTexturesMissing = true;
+    this->nWaitFrames = 0;
+}
+
+void RigRenderer::clearLighting()
+{
+    this->bLighting = false;
 }
 
 // setLit / setShimmer: the maps may not be looked up yet, so the next draw looks again

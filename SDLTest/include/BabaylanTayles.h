@@ -19,6 +19,8 @@ public:
     void onEvent(SDL_Event* pEvent) override;
     void processEvent(SDL_Event* pEvent) override;
     void update(float fDeltaTime) override;
+    void drawOverlay(SDL_Renderer* pRenderer) override;
+    bool canLoadScene() const override;
 
 private:
     std::string strWindowTitle;

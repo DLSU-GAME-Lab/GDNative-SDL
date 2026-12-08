@@ -1,6 +1,6 @@
 #include "SceneSwitcher.h"
 #include "AGameObject.h"
-#include "SceneTransitionManager.h"
+#include "SceneManager.h"
 
 SceneSwitcher::SceneSwitcher(SceneTag ETag) : AComponent("SceneSwitcher", ComponentType::SCRIPT)
 {
@@ -13,14 +13,17 @@ SceneSwitcher::~SceneSwitcher()
 
 }
 
+void SceneSwitcher::onAttach()
+{
+	this->pInput = (ButtonInput*)pOwner->findComponentByName("ButtonInput");
+}
+
 void SceneSwitcher::perform()
 {
-	if (this->pInput == NULL)
-		pInput = (ButtonInput*)pOwner->findComponentByName("ButtonInput");
-
+	if (pInput == NULL) this->pInput = (ButtonInput*)pOwner->findComponentByName("ButtonInput");
 	if (pInput->getClicked())
 	{
 		pInput->setClicked(false);
-		SceneTransitionManager::getInstance()->requestTransition(this->ETag, TransitionType::FADE);
+		SceneManager::getInstance()->loadScene(this->ETag);
 	}
 }

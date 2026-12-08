@@ -14,18 +14,52 @@
 #include "TweenAnimator.h"
 #include "Lightmap.h"
 #include "RadialLight.h"
+#include "ResourceGroup.h"
 
 Title_Scene::Title_Scene()
     : AScene(SceneTag::TITLE_SCENE)
 {
 }
 
+// the resources of this scene, declared once: onLoadResources loads them and
+// onUnloadResources releases them, so the two lists can never drift apart
+static ResourceGroup& getResources()
+{
+    static ResourceGroup resources("Title_Scene");
+    if (resources.getItemCount() == 0)
+    {
+        resources.addTextureSequence("Player", "animations/title_scene/player/Set", 6, ".png");
+        resources.addTextureSequence("Fairy", "animations/title_scene/fairy/Set", 2, ".png");
+        resources.addTextureSequence("Librarian", "animations/title_scene/librarian/Set", 7, ".png");
+        resources.addTexture("title_screen_pngs/title_screen_bg.png", "Title_Background");
+        resources.addTexture("GUI/title_button.png", "Start_Button");
+        resources.addTexture("title_screen_pngs/game_logo.png", "Title_Banner");
+        resources.addTexture("title_screen_pngs/DLSU_logos.png", "DLSU_Logos");
+        resources.addAudio("sounds/Music/TitleScreen_Song.wav", "TitleScreen_Music");
+        resources.addFont("JainiPurva-Regular.ttf", 90);   // START / RESET
+    }
+    return resources;
+}
+
 void Title_Scene::onLoadResources()
 {
-    this->loadText();
-    this->loadAnimatedTextures();
-    this->loadSceneTextures();
-	AudioManager::getInstance()->load("sounds/Music/TitleScreen_Song.wav", "TitleScreen_Music");
+    getResources().loadAll();
+}
+
+// the same list, loaded in the background; SceneManager waits for it before onLoadObjects()
+void Title_Scene::onPrepareResources()
+{
+    getResources().loadAsync();
+}
+
+bool Title_Scene::areResourcesReady() const
+{
+    return !getResources().isLoading();
+}
+
+float Title_Scene::getLoadProgress() const
+{
+    return getResources().getProgress().fFraction;
 }
 
 void Title_Scene::onLoadObjects()
@@ -56,14 +90,7 @@ void Title_Scene::onLoadObjects()
 
 void Title_Scene::onUnloadResources()
 {
-    TextureManager::getInstance()->unload("Title_Background");
-    TextureManager::getInstance()->unload("Start_Button");
-    TextureManager::getInstance()->unload("Player");
-    TextureManager::getInstance()->unload("Librarian");
-    TextureManager::getInstance()->unload("Fairy");
-    TextureManager::getInstance()->unload("Title_Banner");
-    TextureManager::getInstance()->unload("DLSU_Logos");
-    FontManager::getInstance()->unloadAllFonts();
+    getResources().releaseAll();
 }
 
 void Title_Scene::onUnloadObjects()
@@ -71,39 +98,6 @@ void Title_Scene::onUnloadObjects()
     // base implementation to remove all objects
 	AudioManager::getInstance()->stopAll();
     AScene::onUnloadObjects();
-}
-
-void Title_Scene::loadText()
-{
-    //FontManager::getInstance()->loadFont("lazy.ttf", "LazyFont90", 90);
-}
-void Title_Scene::loadAnimatedTextures()
-{
-    for (int i = 0; i < 6; i++)
-    {
-        std::string strPath = "animations/title_scene/player/Set" + std::to_string(i) + ".png";
-        TextureManager::getInstance()->load(strPath, "Player");
-    }
-
-    for (int i = 0; i < 2; i++)
-    {
-        std::string strPath = "animations/title_scene/fairy/Set" + std::to_string(i) + ".png";
-        TextureManager::getInstance()->load(strPath, "Fairy");
-    }
-
-    for (int i = 0; i < 7; i++)
-    {
-        std::string strPath = "animations/title_scene/librarian/Set" + std::to_string(i) + ".png";
-        TextureManager::getInstance()->load(strPath, "Librarian");
-    }
-}
-
-void Title_Scene::loadSceneTextures()
-{
-    TextureManager::getInstance()->load("title_screen_pngs/title_screen_bg.png", "Title_Background");
-    TextureManager::getInstance()->load("GUI/title_button.png", "Start_Button");
-    TextureManager::getInstance()->load("title_screen_pngs/game_logo.png", "Title_Banner");
-    TextureManager::getInstance()->load("title_screen_pngs/DLSU_logos.png", "DLSU_Logos");
 }
 
 void Title_Scene::createButtons()

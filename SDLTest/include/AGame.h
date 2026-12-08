@@ -40,6 +40,12 @@ public:
     // Routes an event to the game. Default: GameObjectManager::processInput.
     virtual void processEvent(SDL_Event* pEvent);
     virtual void update(float fDeltaTime) = 0;
+    // Drawn by Runner after the scene and before the metrics and UI, for a game
+    // that wants a fade or a loading screen over the scene. Default: nothing.
+    virtual void drawOverlay(SDL_Renderer* pRenderer) {}
+    // Runner asks this before it starts a pending scene load, so a game with a
+    // transition can hold the load until the screen is covered. Default: always.
+    virtual bool canLoadScene() const { return true; }
 
 protected:
     // MetricsManager setup shared by the games, to be called from

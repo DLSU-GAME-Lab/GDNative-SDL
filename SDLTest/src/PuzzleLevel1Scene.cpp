@@ -16,6 +16,8 @@
 #include "ObjectiveIntro.h"
 #include "EmptyObject.h"
 #include "PuzzleEnd.h"
+#include "ResourceGroup.h"
+#include "FrameList.h"
 PuzzleLevel1Scene::PuzzleLevel1Scene() : AScene(SceneTag::PUZZLE_LEVEL_1_SCENE)
 {
 
@@ -26,31 +28,56 @@ PuzzleLevel1Scene::~PuzzleLevel1Scene()
 
 }
 
+// the resources of this scene, declared once: onLoadResources loads them and
+// onUnloadResources releases them, so the two lists can never drift apart
+static ResourceGroup& getResources()
+{
+	static ResourceGroup resources("PuzzleLevel1Scene");
+	if (resources.getItemCount() == 0)
+	{
+		resources.addTexture("Square.png", "Square");
+		resources.addTexture("GUI/button6.png", "Close_Button");
+		resources.addTexture("sequence_game/low_order_bg.png", "BG");
+		resources.addTexture("sequence_game/Dragon_RedHead.png", "Dragon_Head");
+		resources.addTexture("sequence_game/Dragon_RedTail.png", "Dragon_Tail");
+		resources.addTexture("sequence_game/Dragon_RedTile.png", "Dragon_Tile");
+		resources.addTexture("sequence_game/Dragon_RedFull.png", "Full_Dragon");
+		resources.addTexture("sequence_game/Token_Blank.png", "Token_Blank");
+		resources.addTexture("sequence_game/Token_Horns.png", "Token_Horns");
+		resources.addTexture("sequence_game/Token_Claws.png", "Token_Claws");
+		resources.addTexture("sequence_game/Token_Eyes.png", "Token_Eyes");
+		resources.addTexture("GUI/pause.png", "Pause_Button");
+		resources.addTexture("GUI/story.png", "Story_Button");
+		resources.addTexture("GUI/tablet.png", "Tablet");
+
+		resources.addTextureFrames("Intro", frameList("animations/level_intro/Set", 1, 9, ".PNG"));
+		resources.addTextureFrames("Pause", frameList("animations/pause_animation/frame", 1, 13, ".PNG", 2));
+		resources.addTextureFrames("Puzzle_End", frameList("animations/low_order_success/frame", 1, 24, ".PNG", 2));
+
+		resources.addFont("Maragsa.otf", 200);   // the numbers on the dragon tiles
+	}
+	return resources;
+}
+
 void PuzzleLevel1Scene::onLoadResources()
 {
-	TextureManager::getInstance()->load("Square.png", "Square");
-	TextureManager::getInstance()->load("GUI/button6.png", "Close_Button");
-	TextureManager::getInstance()->load("sequence_game/low_order_bg.png", "BG");
-	
+	getResources().loadAll();
+}
 
-	TextureManager::getInstance()->load("sequence_game/Dragon_RedHead.png", "Dragon_Head");
-	TextureManager::getInstance()->load("sequence_game/Dragon_RedTail.png", "Dragon_Tail");
-	TextureManager::getInstance()->load("sequence_game/Dragon_RedTile.png", "Dragon_Tile");
-	TextureManager::getInstance()->load("sequence_game/Dragon_RedFull.png", "Full_Dragon");
+// the same list, loaded in the background; SceneManager waits for it before onLoadObjects()
+void PuzzleLevel1Scene::onPrepareResources()
+{
+	getResources().loadAsync();
+}
 
-	TextureManager::getInstance()->load("sequence_game/Token_Blank.png", "Token_Blank");
-	TextureManager::getInstance()->load("sequence_game/Token_Horns.png", "Token_Horns");
-	TextureManager::getInstance()->load("sequence_game/Token_Claws.png", "Token_Claws");
-	TextureManager::getInstance()->load("sequence_game/Token_Eyes.png", "Token_Eyes");
+bool PuzzleLevel1Scene::areResourcesReady() const
+{
+	return !getResources().isLoading();
+}
 
-	TextureManager::getInstance()->load("GUI/pause.png", "Pause_Button");
-	TextureManager::getInstance()->load("GUI/story.png", "Story_Button");
-	TextureManager::getInstance()->load("GUI/tablet.png", "Tablet");
-
-	TextureManager::getInstance()->loadFromFolder("animations/level_intro", "Intro");
-	TextureManager::getInstance()->loadFromFolder("animations/pause_animation", "Pause");
-	TextureManager::getInstance()->loadFromFolder("animations/low_order_success", "Puzzle_End");
-
+float PuzzleLevel1Scene::getLoadProgress() const
+{
+	return getResources().getProgress().fFraction;
 }
 
 void PuzzleLevel1Scene::onLoadObjects()
@@ -179,20 +206,6 @@ void PuzzleLevel1Scene::onLoadObjects()
 
 void PuzzleLevel1Scene::onUnloadResources()
 {
-	TextureManager::getInstance()->unload("BG");
-	TextureManager::getInstance()->unload("Dragon_Head");
-	TextureManager::getInstance()->unload("Dragon_Tail");
-	TextureManager::getInstance()->unload("Dragon_Tile");
-	TextureManager::getInstance()->unload("Token_Blank");
-	TextureManager::getInstance()->unload("Token_Horns");
-	TextureManager::getInstance()->unload("Token_Claws");
-	TextureManager::getInstance()->unload("Token_Eyes");
-	TextureManager::getInstance()->unload("Pause_Button");
-	TextureManager::getInstance()->unload("Story_Button");
-	TextureManager::getInstance()->unload("Close_Button");
-	TextureManager::getInstance()->unload("Tablet");
-	TextureManager::getInstance()->unload("Intro");
-	TextureManager::getInstance()->unload("Pause");
-	FontManager::getInstance()->unloadAllFonts();
+	getResources().releaseAll();
 	EventBroadcaster::getInstance()->unregisterAllListeners();
 }

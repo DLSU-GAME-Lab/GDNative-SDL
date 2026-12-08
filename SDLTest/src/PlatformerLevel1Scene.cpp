@@ -30,6 +30,8 @@
 #include "VirtualJoystick.h"
 #include "PlayerManager.h"
 #include "InteractButtonController.h"
+#include "ResourceGroup.h"
+#include "FrameList.h"
 
 PlatformerLevel1Scene::PlatformerLevel1Scene() : AScene(SceneTag::PLATFORMER_LEVEL_1_SCENE)
 {
@@ -41,84 +43,121 @@ PlatformerLevel1Scene::~PlatformerLevel1Scene()
 
 }
 
+// the resources of this scene, declared once: onLoadResources loads them and
+// onUnloadResources releases them, so the two lists can never drift apart
+static ResourceGroup& getResources()
+{
+	static ResourceGroup resources("PlatformerLevel1Scene");
+	if (resources.getItemCount() == 0)
+	{
+		resources.addTextureFrames("player_idle", frameList("animations/player_idle/frame", 1, 16, ".PNG", 2));
+		resources.addTextureFrames("player_run", frameList("animations/player_run/frame", 1, 12, ".PNG", 2));
+		resources.addTextureFrames("player_jump", frameList("animations/player_jump/frame", 0, 2, ".PNG"));
+		resources.addTextureFrames("player_fall", frameList("animations/player_falling/frame", 1, 3, ".PNG"));
+		resources.addTextureFrames("Pause", frameList("animations/pause_animation/frame", 1, 13, ".PNG", 2));
+		resources.addTextureFrames("Pickup", frameList("animations/player_grab_gem/frame", 1, 4, ".PNG"));
+		resources.addTextureFrames("Inventory", frameList("animations/inventory_animation/frame", 1, 3, ".PNG"));
+		resources.addTextureFrames("End_Level", {
+		    "animations/high_order_success/Set01.PNG", "animations/high_order_success/Set02.PNG", "animations/high_order_success/Set03.PNG", "animations/high_order_success/Set04.PNG",
+		    "animations/high_order_success/Set05.PNG", "animations/high_order_success/Set06.PNG", "animations/high_order_success/Set07.PNG", "animations/high_order_success/Set08.PNG",
+		    "animations/high_order_success/Set09.PNG", "animations/high_order_success/Set10.PNG", "animations/high_order_success/Set11.PNG", "animations/high_order_success/Set12.PNG",
+		    "animations/high_order_success/Set13.PNG", "animations/high_order_success/Set14.PNG", "animations/high_order_success/Set15.PNG", "animations/high_order_success/Set16.PNG",
+		    "animations/high_order_success/Set17.PNG", "animations/high_order_success/Set18.PNG", "animations/high_order_success/Set19.PNG", "animations/high_order_success/Set19_1.PNG",
+		    "animations/high_order_success/Set19_2.PNG", "animations/high_order_success/Set20.PNG", "animations/high_order_success/Set21.PNG", "animations/high_order_success/Set22.PNG",
+		    "animations/high_order_success/Set23.PNG", "animations/high_order_success/Set24.PNG", "animations/high_order_success/Set25.PNG", "animations/high_order_success/Set26.PNG"
+		});
+
+		resources.addTexture("platformer/trees.png", "Trees_BG");
+		resources.addTexture("platformer/gate.png", "Gate");
+		resources.addTexture("left_room/statue_carabao.png", "Statue_Carabao");
+		resources.addTexture("tilemaps/bottom.png", "Grass_Tile_BC");
+		resources.addTexture("tilemaps/bottomleft.png", "Grass_Tile_BL");
+		resources.addTexture("tilemaps/bottomright.png", "Grass_Tile_BR");
+		resources.addTexture("tilemaps/dirt.png", "Grass_Tile_MC");
+		resources.addTexture("tilemaps/left.png", "Grass_Tile_ML");
+		resources.addTexture("tilemaps/right.png", "Grass_Tile_MR");
+		resources.addTexture("tilemaps/top.png", "Grass_Tile_TC");
+		resources.addTexture("tilemaps/topleft.png", "Grass_Tile_TL");
+		resources.addTexture("tilemaps/topright.png", "Grass_Tile_TR");
+		resources.addTexture("tilemaps/cornergrass1.png", "Grass_Tile_C1");
+		resources.addTexture("tilemaps/cornergrass2.png", "Grass_Tile_C2");
+		resources.addTexture("tilemaps/cornergrass3.png", "Grass_Tile_C3");
+		resources.addTexture("tilemaps/cornergrass4.png", "Grass_Tile_C4");
+		resources.addTexture("tilemaps/grass_platform.png", "Grass_Platform");
+		resources.addTexture("gems/gem_cyan.png", "Gem_Cyan");
+		resources.addTexture("gems/gem_green.png", "Gem_Green");
+		resources.addTexture("gems/gem_orange.png", "Gem_Orange");
+		resources.addTexture("gems/gem_purple.png", "Gem_Purple");
+		resources.addTexture("gems/gem_red.png", "Gem_Red");
+		resources.addTexture("gems/blue_grab_gem.png", "Gem_Cyan_Grab");
+		resources.addTexture("gems/green_grab_gem.png", "Gem_Green_grab");
+		resources.addTexture("gems/orange_grab_gem.png", "Gem_Orange_Grab");
+		resources.addTexture("gems/purple_grab_gem.png", "Gem_Purple_grab");
+		resources.addTexture("gems/red_grab_gem.png", "Gem_Red_Grab");
+		resources.addTexture("gems/blue_inventory_gem.png", "Gem_Cyan_Inventory");
+		resources.addTexture("gems/green_inventory_gem.png", "Gem_Green_Inventory");
+		resources.addTexture("gems/orange_inventory_gem.png", "Gem_Orange_Inventory");
+		resources.addTexture("gems/purple_inventory_gem.png", "Gem_Purple_Inventory");
+		resources.addTexture("gems/red_inventory_gem.png", "Gem_Red_Inventory");
+		resources.addTexture("gems/colorless_inventory_gem.png", "Gem_Colorless_Inventory");
+		resources.addTexture("GUI/pause.png", "Pause_Button");
+		resources.addTexture("GUI/story.png", "Story_Button");
+		resources.addTexture("GUI/inventory.png", "Items_Button");
+		resources.addTexture("GUI/button6.png", "Close_Button");
+		resources.addTexture("Square.png", "Square");
+		resources.addTexture("GUI/arrow.png", "Arrow");
+		resources.addTexture("GUI/question_mark.png", "Q_Mark");
+		resources.addTexture("GUI/back.png", "Return");
+		resources.addTexture("GUI/ArrowVector.png", "Arrow_Vector");
+		resources.addTexture("GUI/tablet.png", "Tablet");
+		resources.addTexture("GUI/typing_screen.png", "typing_screen");
+		resources.addTexture("GUI/typing_screen_top.png", "typing_top");
+		resources.addTexture("GUI/typing_screen_tablet.png", "typing_tablet");
+		resources.addTexture("GUI/scrollview.png", "scrollview");
+		resources.addTexture("GUI/tablet_bottom.png", "tablet_bottom");
+		resources.addTexture("GUI/Circle.png", "Circle");
+		resources.addTexture("GUI/title_button.png", "Exit");
+		resources.addTexture("GUI/interact button.png", "interact_button");
+		resources.addTexture("GUI/jump button.png", "jump_button");
+		resources.addTexture("GUI/joystick_outer.png", "joystick_base");
+		resources.addTexture("GUI/joystick_inner.png", "joystick");
+
+		resources.addAudio("sounds/Music/Jungle.wav", "Jungle");
+		resources.addAudio("sounds/SFX/arcade-game-jump.wav", "Jump");
+		resources.addAudio("sounds/SFX/feet-landing-jump.wav", "Land");
+		resources.addAudio("sounds/SFX/Pickup_Gem.wav", "Pickup");
+
+		resources.addFont("JainiPurva-Regular.ttf", 35);   // the objective label
+
+		// the gems the player picks up, shared by the level and the inventory; its starting state is set in onLoadObjects()
+		resources.addDataAsset("CollectableGemDataAsset", []() -> ADataAsset* { return new CollectableGemDataAsset(); });
+	}
+	return resources;
+}
+
 void PlatformerLevel1Scene::onLoadResources()
 {
-	TextureManager::getInstance()->loadFromFolder("animations/player_idle", "player_idle");
-	TextureManager::getInstance()->loadFromFolder("animations/player_run", "player_run");
-	TextureManager::getInstance()->loadFromFolder("animations/player_jump", "player_jump");
-	TextureManager::getInstance()->loadFromFolder("animations/player_falling", "player_fall");
-	TextureManager::getInstance()->loadFromFolder("animations/pause_animation", "Pause");
-	TextureManager::getInstance()->loadFromFolder("animations/player_grab_gem", "Pickup");
-	TextureManager::getInstance()->loadFromFolder("animations/inventory_animation", "Inventory");
-	TextureManager::getInstance()->loadFromFolder("animations/high_order_success", "End_Level");
+	getResources().loadAll();
+}
 
-	TextureManager::getInstance()->load("platformer/trees.png", "Trees_BG");
-	TextureManager::getInstance()->load("platformer/gate.png", "Gate");
-	TextureManager::getInstance()->load("left_room/statue_carabao.png", "Statue_Carabao");
+// the same list, loaded in the background; SceneManager waits for it before onLoadObjects()
+void PlatformerLevel1Scene::onPrepareResources()
+{
+	getResources().loadAsync();
+}
 
-	TextureManager::getInstance()->load("tilemaps/bottom.png", "Grass_Tile_BC");
-	TextureManager::getInstance()->load("tilemaps/bottomleft.png", "Grass_Tile_BL");
-	TextureManager::getInstance()->load("tilemaps/bottomright.png", "Grass_Tile_BR");
-	TextureManager::getInstance()->load("tilemaps/dirt.png", "Grass_Tile_MC");
-	TextureManager::getInstance()->load("tilemaps/left.png", "Grass_Tile_ML");
-	TextureManager::getInstance()->load("tilemaps/right.png", "Grass_Tile_MR");
-	TextureManager::getInstance()->load("tilemaps/top.png", "Grass_Tile_TC");
-	TextureManager::getInstance()->load("tilemaps/topleft.png", "Grass_Tile_TL");
-	TextureManager::getInstance()->load("tilemaps/topright.png", "Grass_Tile_TR");
-	TextureManager::getInstance()->load("tilemaps/cornergrass1.png", "Grass_Tile_C1");
-	TextureManager::getInstance()->load("tilemaps/cornergrass2.png", "Grass_Tile_C2");
-	TextureManager::getInstance()->load("tilemaps/cornergrass3.png", "Grass_Tile_C3");
-	TextureManager::getInstance()->load("tilemaps/cornergrass4.png", "Grass_Tile_C4");
-	TextureManager::getInstance()->load("tilemaps/grass_platform.png", "Grass_Platform");
-	TextureManager::getInstance()->load("tilemaps/grass_platform.png", "Grass_Platform");
+bool PlatformerLevel1Scene::areResourcesReady() const
+{
+	return !getResources().isLoading();
+}
 
-	TextureManager::getInstance()->load("gems/gem_cyan.png", "Gem_Cyan");
-	TextureManager::getInstance()->load("gems/gem_green.png", "Gem_Green");
-	TextureManager::getInstance()->load("gems/gem_orange.png", "Gem_Orange");
-	TextureManager::getInstance()->load("gems/gem_purple.png", "Gem_Purple");
-	TextureManager::getInstance()->load("gems/gem_red.png", "Gem_Red");
-	TextureManager::getInstance()->load("gems/blue_grab_gem.png", "Gem_Cyan_Grab");
-	TextureManager::getInstance()->load("gems/green_grab_gem.png", "Gem_Green_grab");
-	TextureManager::getInstance()->load("gems/orange_grab_gem.png", "Gem_Orange_Grab");
-	TextureManager::getInstance()->load("gems/purple_grab_gem.png", "Gem_Purple_grab");
-	TextureManager::getInstance()->load("gems/red_grab_gem.png", "Gem_Red_Grab");
-	TextureManager::getInstance()->load("gems/blue_inventory_gem.png", "Gem_Cyan_Inventory");
-	TextureManager::getInstance()->load("gems/green_inventory_gem.png", "Gem_Green_Inventory");
-	TextureManager::getInstance()->load("gems/orange_inventory_gem.png", "Gem_Orange_Inventory");
-	TextureManager::getInstance()->load("gems/purple_inventory_gem.png", "Gem_Purple_Inventory");
-	TextureManager::getInstance()->load("gems/red_inventory_gem.png", "Gem_Red_Inventory");
-	TextureManager::getInstance()->load("gems/colorless_inventory_gem.png", "Gem_Colorless_Inventory");
+float PlatformerLevel1Scene::getLoadProgress() const
+{
+	return getResources().getProgress().fFraction;
+}
 
-	TextureManager::getInstance()->load("GUI/pause.png", "Pause_Button");
-	TextureManager::getInstance()->load("GUI/story.png", "Story_Button");
-	TextureManager::getInstance()->load("GUI/inventory.png", "Items_Button");
-	TextureManager::getInstance()->load("GUI/button6.png", "Close_Button");
-	TextureManager::getInstance()->load("Square.png", "Square");
-	TextureManager::getInstance()->load("GUI/arrow.png", "Arrow");
-	TextureManager::getInstance()->load("GUI/question_mark.png", "Q_Mark");
-	TextureManager::getInstance()->load("GUI/back.png", "Return");
-	TextureManager::getInstance()->load("GUI/ArrowVector.png", "Arrow_Vector");
-	TextureManager::getInstance()->load("GUI/tablet.png", "Tablet");
-	TextureManager::getInstance()->load("GUI/typing_screen.png", "typing_screen");
-	TextureManager::getInstance()->load("GUI/typing_screen_top.png", "typing_top");
-	TextureManager::getInstance()->load("GUI/typing_screen_tablet.png", "typing_tablet");
-	TextureManager::getInstance()->load("GUI/scrollview.png", "scrollview");
-	TextureManager::getInstance()->load("GUI/tablet_bottom.png", "tablet_bottom");
-	TextureManager::getInstance()->load("GUI/Circle.png", "Circle");
-	TextureManager::getInstance()->load("GUI/title_button.png", "Exit");
-    TextureManager::getInstance()->load("GUI/interact button.png", "interact_button");
-    TextureManager::getInstance()->load("GUI/jump button.png", "jump_button");
-    TextureManager::getInstance()->load("GUI/joystick_outer.png", "joystick_base");
-    TextureManager::getInstance()->load("GUI/joystick_inner.png", "joystick");
-
-	//AudioManager::getInstance()->load("Audio/error.wav", "error");
-	//AudioManager::getInstance()->load("Audio/TheFatRat - Unity.wav", "Unity");
-	AudioManager::getInstance()->load("sounds/Music/Jungle.wav", "Jungle");
-	AudioManager::getInstance()->load("sounds/SFX/arcade-game-jump.wav", "Jump");
-	AudioManager::getInstance()->load("sounds/SFX/feet-landing-jump.wav", "Land");
-	AudioManager::getInstance()->load("sounds/SFX/Pickup_Gem.wav", "Pickup");
-
-	DataAssetManager::getInstance()->addDataAsset("CollectableGemDataAsset", new CollectableGemDataAsset());
+void PlatformerLevel1Scene::onLoadObjects()
+{
 	CollectableGemDataAsset* pDataAsset = (CollectableGemDataAsset*)DataAssetManager::getInstance()->getDataAsset("CollectableGemDataAsset");
 	//uncomment to test ending
 	pDataAsset->setGemPickedUp("Gem_Cyan", true);
@@ -126,10 +165,7 @@ void PlatformerLevel1Scene::onLoadResources()
 	pDataAsset->setGemPickedUp("Gem_Red", true);
 	pDataAsset->setGemPickedUp("Gem_Purple", true);
 	pDataAsset->setGemPickedUp("Gem_Orange", true);
-}
 
-void PlatformerLevel1Scene::onLoadObjects()
-{
 	CameraManager::getInstance()->getCurrentCamera()->setPos(Vector2D(1350, 700));
 
 	PhysicsSystem::initialize();
@@ -641,79 +677,7 @@ void PlatformerLevel1Scene::onLoadObjects()
 
 void PlatformerLevel1Scene::onUnloadResources()
 {
-	TextureManager::getInstance()->unload("player_idle");
-	TextureManager::getInstance()->unload("player_run");
-	TextureManager::getInstance()->unload("player_jump");
-	TextureManager::getInstance()->unload("player_fall");
-	TextureManager::getInstance()->unload("Pause");
-	TextureManager::getInstance()->unload("Pickup");
-	TextureManager::getInstance()->unload("Inventory");
-
-	TextureManager::getInstance()->unload("Trees_BG");
-	TextureManager::getInstance()->unload("Gate");
-
-	TextureManager::getInstance()->unload("Grass_Tile_BC");
-	TextureManager::getInstance()->unload("Grass_Tile_BL");
-	TextureManager::getInstance()->unload("Grass_Tile_BR");
-	TextureManager::getInstance()->unload("Grass_Tile_MC");
-	TextureManager::getInstance()->unload("Grass_Tile_ML");
-	TextureManager::getInstance()->unload("Grass_Tile_MR");
-	TextureManager::getInstance()->unload("Grass_Tile_TC");
-	TextureManager::getInstance()->unload("Grass_Tile_TL");
-	TextureManager::getInstance()->unload("Grass_Tile_TR");
-	TextureManager::getInstance()->unload("Grass_Tile_C1");
-	TextureManager::getInstance()->unload("Grass_Tile_C2");
-	TextureManager::getInstance()->unload("Grass_Tile_C3");
-	TextureManager::getInstance()->unload("Grass_Tile_C4");
-	TextureManager::getInstance()->unload("Grass_Platform");
-
-	TextureManager::getInstance()->unload("Gem_Cyan");
-	TextureManager::getInstance()->unload("Gem_Cyan_Grab");
-	TextureManager::getInstance()->unload("Gem_Cyan_Inventory");
-	TextureManager::getInstance()->unload("Gem_Green");
-	TextureManager::getInstance()->unload("Gem_Green_Grab");
-	TextureManager::getInstance()->unload("Gem_Green_Inventory");
-	TextureManager::getInstance()->unload("Gem_Orange");
-	TextureManager::getInstance()->unload("Gem_Orange_Grab");
-	TextureManager::getInstance()->unload("Gem_Orange_Inventory");
-	TextureManager::getInstance()->unload("Gem_Purple");
-	TextureManager::getInstance()->unload("Gem_Purple_Grab");
-	TextureManager::getInstance()->unload("Gem_Purple_Inventory");
-	TextureManager::getInstance()->unload("Gem_Red");
-	TextureManager::getInstance()->unload("Gem_Red_Grab");
-	TextureManager::getInstance()->unload("Gem_Red_Inventory");
-	TextureManager::getInstance()->unload("Gem_Colorless_Inventory");
-
-	TextureManager::getInstance()->unload("Pause_Button");
-	TextureManager::getInstance()->unload("Story_Button");
-	TextureManager::getInstance()->unload("Items_Button");
-	TextureManager::getInstance()->unload("Close_Button");
-	TextureManager::getInstance()->unload("Square");
-	TextureManager::getInstance()->unload("Arrow");
-	TextureManager::getInstance()->unload("Q_Mark");
-	TextureManager::getInstance()->unload("Arrow_Vector");
-	TextureManager::getInstance()->unload("Tablet");
-	TextureManager::getInstance()->unload("typing_screen");
-	TextureManager::getInstance()->unload("typing_top");
-	TextureManager::getInstance()->unload("typing_tablet");
-	TextureManager::getInstance()->unload("tablet_bottom");
-	TextureManager::getInstance()->unload("scrollview");
-	TextureManager::getInstance()->unload("Circle");
-	TextureManager::getInstance()->unload("Exit");
-    TextureManager::getInstance()->unload("interact_button");
-    TextureManager::getInstance()->unload("jump_button");
-    TextureManager::getInstance()->unload("joystick_base");
-    TextureManager::getInstance()->unload("joystick");
-
-	//AudioManager::getInstance()->unload("error");
-	//AudioManager::getInstance()->unload("Unity");
-	AudioManager::getInstance()->unload("Jungle");
-	AudioManager::getInstance()->unload("Jump");
-	AudioManager::getInstance()->unload("Land");
-	AudioManager::getInstance()->unload("Pickup");
-	FontManager::getInstance()->unloadAllFonts();
-
-	DataAssetManager::getInstance()->removeDataAsset("CollectableGemDataAsset");
+	getResources().releaseAll();
 }
 
 void PlatformerLevel1Scene::onUnloadObjects()

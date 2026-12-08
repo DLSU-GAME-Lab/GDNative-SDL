@@ -1,17 +1,33 @@
 #pragma once
 #include "ADataAsset.h"
+#include "AResourceManager.h"
 #include <unordered_map>
 #include <string>
 
-class DataAssetManager
+// ---------------------------------------------------------------------------
+// DataAssetManager: the data asset registry, on top of AResourceManager. The game
+// creates an asset and hands it over; the manager initializes it, owns it and
+// deletes it when it is removed (or released to zero references, or at shutdown).
+// The functions below keep the old API.
+// ---------------------------------------------------------------------------
+class DataAssetManager : public AResourceManager
 {
 private:
-	std::unordered_map<std::string, ADataAsset*> mapDataAsset;
+	ADataAsset* pPendingAsset = nullptr;   // handed to createResource() by addDataAsset()
 
 public:
-	void addDataAsset(std::string strName, ADataAsset* pDataAsset);
+	~DataAssetManager();
+
+	const char* getName() const override { return "DataAssetManager"; }
+
+	// Takes ownership. An asset already stored under this name is deleted and
+	// replaced, as before. Returns false when nothing was stored.
+	bool addDataAsset(std::string strName, ADataAsset* pDataAsset);
 	void removeDataAsset(std::string strName);
 	ADataAsset* getDataAsset(std::string strName);
+
+protected:
+	AResource* createResource(const std::string& strKey, const std::string& strPath) override;
 
     /* * * * * * * * * * * * * * * * * * * * *
      *       SINGLETON-RELATED CONTENT       *
@@ -21,8 +37,8 @@ private:
 
 private:
     DataAssetManager() {};
-    DataAssetManager(const DataAssetManager&) {};
-    DataAssetManager& operator = (const DataAssetManager&) {};
+    DataAssetManager(const DataAssetManager&) = delete;
+    DataAssetManager& operator = (const DataAssetManager&) = delete;
 
 public:
     static void initialize();

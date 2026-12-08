@@ -6,6 +6,12 @@ static float gameWidth = 1920;
 static int gameFPS = 60;
 static int frameDelay = 1000 / gameFPS;
 static bool useGPURenderer = true;
+// false turns MetricsManager into a no-op: no sampling, no CSV, nothing in the "Performance Metrics" window
+static bool enableMetrics = true;
+// warm the resources of the next scene in the background while one is showing (ResourceGroup::prefetchAsync)
+static bool enablePrefetch = true;
+// no prefetch while the process uses more than this many MB of memory (0 = no limit)
+static int prefetchMaxProcessMB = 0;
 static SDL_Color colorBlack{ 0,0,0,255 };
 static SDL_Color colorWhite{ 255,255,255,255 };
 static SDL_Color colorRed{ 255,0,0,255 };

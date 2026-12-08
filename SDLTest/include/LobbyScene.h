@@ -12,14 +12,13 @@ public:
 // Helper Scenes
 public:
     virtual void onLoadResources() override;
+virtual void onPrepareResources() override;
+virtual bool areResourcesReady() const override;
+virtual float getLoadProgress() const override;
     virtual void onLoadObjects() override;
     virtual void onUnloadResources() override;
     virtual void onUnloadObjects() override;
 private:
-    void loadFonts();
-    void loadAnimatedTextures();
-    void loadSceneTextures();
-    void loadDialogueTextures();
     void createScene();
     void createExitMenu();
     void createDiary();

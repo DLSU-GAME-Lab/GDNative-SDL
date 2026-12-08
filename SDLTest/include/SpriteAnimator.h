@@ -24,6 +24,7 @@ public:
 	SpriteAnimator(SpriteRenderer* pSpriteRenderer, std::vector<SDL_Texture*> vecTexture, Uint8 nFrameRate);
 	~SpriteAnimator();
 
+	virtual void onAttach() override;
 	virtual void perform() override;
 
 	void play(std::string strState = "");

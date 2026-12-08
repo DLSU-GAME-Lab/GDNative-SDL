@@ -21,8 +21,6 @@
 // scenes
 #include "LobbyScene.h"
 #include "Title_Scene.h"
-#include "RightRoomScene.h"
-#include "LeftRoomScene.h"
 #include "PlatformerLevel1Scene.h"
 #include "PuzzleLevel1Scene.h"
 
@@ -99,16 +97,12 @@ void BabaylanTayles::registerScenes()
 {
 	auto titleScene = new Title_Scene();
 	auto lobbyScene = new LobbyScene();
-	auto rightRoomScene = new RightRoomScene();
-	auto leftRoomScene = new LeftRoomScene();
 
 	auto platformerL1 = new PlatformerLevel1Scene();
 	auto puzzleL1 = new PuzzleLevel1Scene();
 
 	SceneManager::getInstance()->registerScene(titleScene);
 	SceneManager::getInstance()->registerScene(lobbyScene);
-	SceneManager::getInstance()->registerScene(rightRoomScene);
-	SceneManager::getInstance()->registerScene(leftRoomScene);
 
 	SceneManager::getInstance()->registerScene(platformerL1);
 	SceneManager::getInstance()->registerScene(puzzleL1);
@@ -120,6 +114,7 @@ void BabaylanTayles::destroySystems()
 	AudioManager::destroy();
 	UIManager::destroy();
 	ShaderManager::destroy();
+	FontManager::destroy();   // its cached text textures go before the renderer does
 	TextureManager::destroy();
 	CameraManager::destroy();
 	InputManager::destroy();
@@ -152,4 +147,16 @@ void BabaylanTayles::update(float fDeltaTime)
 	GameObjectManager::getInstance()->update(fDeltaTime);
 	SceneTransitionManager::getInstance()->update();
 	GameObjectManager::getInstance()->cleanUpDeletedObjects();
+}
+
+// the fade between scenes and the loading bar (SceneTransitionManager draws both), over everything the scene drew
+void BabaylanTayles::drawOverlay(SDL_Renderer* pRenderer)
+{
+	SceneTransitionManager::getInstance()->draw(pRenderer);
+}
+
+// while a transition runs the transition itself starts the scene load at the midpoint and steps it
+bool BabaylanTayles::canLoadScene() const
+{
+	return !SceneTransitionManager::getInstance()->isTransitioning();
 }

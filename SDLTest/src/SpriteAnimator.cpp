@@ -25,6 +25,11 @@ SpriteAnimator::~SpriteAnimator()
 	}
 }
 
+void SpriteAnimator::onAttach()
+{
+
+}
+
 void SpriteAnimator::perform()
 {
 	if (mapAnims.contains(strState))

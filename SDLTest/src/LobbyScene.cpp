@@ -23,6 +23,8 @@
 #include "AudioManager.h"
 #include "Lightmap.h"
 #include "RadialLight.h"
+#include "ResourceGroup.h"
+#include "FrameList.h"
 
 LobbyScene::LobbyScene() : AScene(SceneTag::LOBBY_SCENE)
 {
@@ -34,16 +36,78 @@ LobbyScene::~LobbyScene()
 
 }
 
+// the resources of this scene, declared once: onLoadResources loads them and
+// onUnloadResources releases them, so the two lists can never drift apart
+static ResourceGroup& getResources()
+{
+	static ResourceGroup resources("LobbyScene");
+	if (resources.getItemCount() == 0)
+	{
+		resources.addTextureFrames("player_idle", frameList("animations/player_idle/frame", 1, 16, ".PNG", 2));
+		resources.addTextureFrames("player_run", frameList("animations/player_run/frame", 1, 12, ".PNG", 2));
+		resources.addTextureFrames("Fairy", frameList("animations/lobby_scene/fairy/frame", 1, 19, ".PNG"));
+		resources.addTextureFrames("Librarian", frameList("animations/lobby_scene/librarian/Set", 1, 7, ".PNG"));
+
+		resources.addTexture("library_redo.png", "Lobby_Background");
+		resources.addTexture("lobby_transition_lamps.png", "Lamps");
+		resources.addTexture("lobby_transition_bamboos.png", "Bamboo");
+		resources.addTexture("stepladder_revised.png", "Step_Ladder");
+		resources.addTexture("monoblock_revised.png", "Chair");
+		resources.addTexture("librariandesk_revised.png", "Librarian_Desk");
+		resources.addTexture("diary.png", "Diary");
+		resources.addTexture("Square.png", "Square");
+		resources.addTexture("left_room/Ruin-background_alt.png", "Ruins");
+		resources.addTexture("left_room/pedestal.png", "Pedestal");
+		resources.addTexture("left_room/statue_carabao.png", "Level_1_Platformer");
+		resources.addTexture("right_room/forest_lobby.png", "Forest_Area");
+		resources.addTexture("right_room/book5.png", "Book_Yellow");
+		resources.addTexture("right_room/red_dragon.png", "Red_Dragon");
+		resources.addTexture("GUI/button.png", "Button");
+		resources.addTexture("GUI/back.png", "Back");
+		resources.addTexture("GUI/tablet.png", "Return_Dialogue_Holder");
+		resources.addTexture("GUI/title_button.png", "Button_Choices");
+		resources.addTexture("GUI/play.png", "Page_Change");
+		resources.addTexture("GUI/play.png", "ChangeDisplay");
+		resources.addTexture("SWBSTWindowHolder/SWBST_BG.png", "SWBST_BG");
+		resources.addTexture("SWBSTWindowHolder/Intro.png", "Intro");
+		resources.addTexture("SWBSTWindowHolder/Somebody.png", "Somebody");
+		resources.addTexture("SWBSTWindowHolder/Wanted.png", "Wanted");
+		resources.addTexture("SWBSTWindowHolder/But.png", "But");
+		resources.addTexture("SWBSTWindowHolder/So.png", "So");
+		resources.addTexture("SWBSTWindowHolder/Then.png", "Then");
+		resources.addTexture("GUI/library_intro/Set1.png", "librarian_default");
+		resources.addTexture("GUI/library_intro/Set3.png", "librarian_hand");
+		resources.addTexture("GUI/library_intro/Set4.png", "librarian_pose");
+		resources.addTexture("GUI/library_intro/Set5.png", "librarian_smile");
+
+		resources.addAudio("sounds/Music/SideRooms.wav", "SideRooms_Music");
+		resources.addAudio("sounds/Music/Lobby.wav", "Lobby_Music");
+
+		resources.addFont("JainiPurva-Regular.ttf", 45);   // the dialogue and the diary
+		resources.addFont("JainiPurva-Regular.ttf", 90);   // the titles
+	}
+	return resources;
+}
+
 void LobbyScene::onLoadResources()
 {
-	this->loadAnimatedTextures();
-	this->loadSceneTextures();
-	this->loadFonts();
-	this->loadDialogueTextures();
+	getResources().loadAll();
+}
 
-	AudioManager::getInstance()->load("sounds/Music/SideRooms.wav", "SideRooms_Music");
-	AudioManager::getInstance()->load("sounds/Music/Lobby.wav", "Lobby_Music");
+// the same list, loaded in the background; SceneManager waits for it before onLoadObjects()
+void LobbyScene::onPrepareResources()
+{
+	getResources().loadAsync();
+}
 
+bool LobbyScene::areResourcesReady() const
+{
+	return !getResources().isLoading();
+}
+
+float LobbyScene::getLoadProgress() const
+{
+	return getResources().getProgress().fFraction;
 }
 
 void LobbyScene::onLoadObjects()
@@ -62,114 +126,14 @@ void LobbyScene::onLoadObjects()
 
 void LobbyScene::onUnloadResources()
 {
-	TextureManager::getInstance()->unload("Lobby_Background");
-	TextureManager::getInstance()->unload("player_idle");
-	TextureManager::getInstance()->unload("Librarian");
-	TextureManager::getInstance()->unload("Fairy");
-	TextureManager::getInstance()->unload("Button");
-	TextureManager::getInstance()->unload("Lamps");
-	TextureManager::getInstance()->unload("Bamboo");
-	TextureManager::getInstance()->unload("Square");
-	TextureManager::getInstance()->unload("Step_Ladder");
-	TextureManager::getInstance()->unload("Chair");
-	TextureManager::getInstance()->unload("Librarian_Desk");
-	TextureManager::getInstance()->unload("Diary");
-	TextureManager::getInstance()->unload("Back");
-	TextureManager::getInstance()->unload("SWBST_BG");
-	TextureManager::getInstance()->unload("Start");
-	TextureManager::getInstance()->unload("Button_Choices");
-	TextureManager::getInstance()->unload("Return_Dialogue_Holder");
-	TextureManager::getInstance()->unload("ChangeDisplay");
-	TextureManager::getInstance()->unload("Intro");
-	TextureManager::getInstance()->unload("Somebody");
-	TextureManager::getInstance()->unload("Wanted");
-	TextureManager::getInstance()->unload("But");
-	TextureManager::getInstance()->unload("So");
-	TextureManager::getInstance()->unload("Then");
-	TextureManager::getInstance()->unload("Page_Change");
-
-	TextureManager::getInstance()->unload("Forest_Area");
-	TextureManager::getInstance()->unload("Book_Yellow");
-	TextureManager::getInstance()->unload("Red_Dragon");
-
-	TextureManager::getInstance()->unload("Ruins");
-	TextureManager::getInstance()->unload("Button");
-	TextureManager::getInstance()->unload("Pedestal");
-
-	TextureManager::getInstance()->unload("librarian_default");
-	TextureManager::getInstance()->unload("librarian_hand");
-	TextureManager::getInstance()->unload("librarian_pose");
-	TextureManager::getInstance()->unload("librarian_smile");
-
-	FontManager::getInstance()->unloadAllFonts();
-
-	AudioManager::getInstance()->unload("Lobby_Music");
-	AudioManager::getInstance()->unload("SideRooms_Music");
-
+	getResources().releaseAll();
 	EventBroadcaster::getInstance()->unregisterAllListeners();
-
 }
 
 void LobbyScene::onUnloadObjects()
 {
 	AudioManager::getInstance()->stopAll();
 	AScene::onUnloadObjects();
-}
-
-void LobbyScene::loadFonts()
-{
-	//FontManager::getInstance()->loadFont("lazy.ttf", "lazy_12", 12);
-}
-
-void LobbyScene::loadAnimatedTextures()
-{
-	TextureManager::getInstance()->loadFromFolder("animations/player_idle", "player_idle");
-	TextureManager::getInstance()->loadFromFolder("animations/player_run", "player_run");
-	TextureManager::getInstance()->loadFromFolder("animations/lobby_scene/fairy", "Fairy");
-	TextureManager::getInstance()->loadFromFolder("animations/lobby_scene/librarian", "Librarian");
-}
-
-void LobbyScene::loadSceneTextures()
-{
-	TextureManager::getInstance()->load("library_redo.png", "Lobby_Background");
-	TextureManager::getInstance()->load("lobby_transition_lamps.png", "Lamps");
-	TextureManager::getInstance()->load("lobby_transition_bamboos.png", "Bamboo");
-	TextureManager::getInstance()->load("stepladder_revised.png", "Step_Ladder");
-	TextureManager::getInstance()->load("monoblock_revised.png", "Chair");
-	TextureManager::getInstance()->load("librariandesk_revised.png", "Librarian_Desk");
-	TextureManager::getInstance()->load("diary.png", "Diary");
-	TextureManager::getInstance()->load("Square.png", "Square");
-
-	TextureManager::getInstance()->load("left_room/Ruin-background_alt.png", "Ruins");
-	TextureManager::getInstance()->load("left_room/pedestal.png", "Pedestal");
-	TextureManager::getInstance()->load("left_room/statue_carabao.png", "Level_1_Platformer");
-
-	TextureManager::getInstance()->load("right_room/forest_lobby.png", "Forest_Area");
-	TextureManager::getInstance()->load("right_room/book5.png", "Book_Yellow");
-	TextureManager::getInstance()->load("right_room/red_dragon.png", "Red_Dragon");
-
-	TextureManager::getInstance()->load("GUI/button.png", "Button");
-	TextureManager::getInstance()->load("GUI/back.png", "Back");
-	TextureManager::getInstance()->load("GUI/tablet.png", "Return_Dialogue_Holder");
-	TextureManager::getInstance()->load("GUI/title_button.png", "Button_Choices");
-	TextureManager::getInstance()->load("GUI/play.png", "Page_Change");
-	TextureManager::getInstance()->load("GUI/play.png", "ChangeDisplay");
-
-	TextureManager::getInstance()->load("SWBSTWindowHolder/SWBST_BG.png", "SWBST_BG");
-	TextureManager::getInstance()->load("SWBSTWindowHolder/Intro.png", "Intro");
-	TextureManager::getInstance()->load("SWBSTWindowHolder/Somebody.png", "Somebody");
-	TextureManager::getInstance()->load("SWBSTWindowHolder/Wanted.png", "Wanted");
-	TextureManager::getInstance()->load("SWBSTWindowHolder/But.png", "But");
-	TextureManager::getInstance()->load("SWBSTWindowHolder/So.png", "So");
-	TextureManager::getInstance()->load("SWBSTWindowHolder/Then.png", "Then");
-}
-
-void LobbyScene::loadDialogueTextures()
-{
-	TextureManager::getInstance()->load("GUI/library_intro/Set1.png", "librarian_default");
-	TextureManager::getInstance()->load("GUI/library_intro/Set3.png", "librarian_hand");
-	TextureManager::getInstance()->load("GUI/library_intro/Set4.png", "librarian_pose");
-	TextureManager::getInstance()->load("GUI/library_intro/Set5.png", "librarian_smile");
 }
 
 #pragma region Objects

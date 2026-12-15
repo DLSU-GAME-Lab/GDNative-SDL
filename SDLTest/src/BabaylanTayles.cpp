@@ -2,11 +2,11 @@
 
 #include "TextureManager.h"
 #include "ShaderManager.h"
+#include "RigManager.h"
 #include "CameraManager.h"
 #include "GameObjectManager.h"
 #include "SceneManager.h"
 #include "InputManager.h"
-#include "SceneTransitionManager.h"
 #include "FontManager.h"
 #include "AudioManager.h"
 #include "DataAssetManager.h"
@@ -14,6 +14,7 @@
 #include "RendererContext.h"
 #include "UIManager.h"
 #include "MetricsManager.h"
+#include "LoadingOverlay.h"
 #include "Settings.h"
 #include <algorithm>
 #include <iostream>
@@ -77,13 +78,13 @@ void BabaylanTayles::initializeSystems(SDL_Window* pWindow, SDL_Renderer* pRende
 	SceneManager::initialize();
 	InputManager::initialize();
 	TextureManager::initialize(pRenderer);
+	RigManager::initialize();
 	ShaderManager::initialize(pRenderer);
 	CameraManager::initialize();
 	RendererContext::initialize(pRenderer);
 	// setWindowSize likely O(1) or O(#render targets)
 	CameraManager::getInstance()->setWindowSize(pWindow);
 	CameraManager::getInstance()->setWindowScale(this->scaleX, this->scaleY);
-	SceneTransitionManager::initialize();
 	FontManager::initialize();
 	AudioManager::initialize();
 	DataAssetManager::initialize();
@@ -115,12 +116,12 @@ void BabaylanTayles::destroySystems()
 	UIManager::destroy();
 	ShaderManager::destroy();
 	FontManager::destroy();   // its cached text textures go before the renderer does
+	RigManager::destroy();      // a rig holds no GPU object; the textures it lists belong to the groups
 	TextureManager::destroy();
 	CameraManager::destroy();
 	InputManager::destroy();
 	SceneManager::destroy();
 	GameObjectManager::destroy();
-	SceneTransitionManager::destroy();
 	MetricsManager::destroy();
 	RendererContext::destroy();
 	EventBroadcaster::destroy();
@@ -145,18 +146,11 @@ void BabaylanTayles::update(float fDeltaTime)
 {
 	AudioManager::getInstance()->update();
 	GameObjectManager::getInstance()->update(fDeltaTime);
-	SceneTransitionManager::getInstance()->update();
 	GameObjectManager::getInstance()->cleanUpDeletedObjects();
 }
 
-// the fade between scenes and the loading bar (SceneTransitionManager draws both), over everything the scene drew
+// the loading bar of a scene load that takes a while; nothing is drawn otherwise
 void BabaylanTayles::drawOverlay(SDL_Renderer* pRenderer)
 {
-	SceneTransitionManager::getInstance()->draw(pRenderer);
-}
-
-// while a transition runs the transition itself starts the scene load at the midpoint and steps it
-bool BabaylanTayles::canLoadScene() const
-{
-	return !SceneTransitionManager::getInstance()->isTransitioning();
+	LoadingOverlay::draw(pRenderer);
 }

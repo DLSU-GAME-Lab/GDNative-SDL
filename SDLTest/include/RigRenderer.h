@@ -36,6 +36,10 @@ class RigLightMaterial;
 // maps and masks (ResourceGroup::addRig with bWithMaps) and the RigLightManager; a part without a normal map is lit as a
 // flat surface with no rim. When the lighting is on it takes the place of the shimmer shader.
 //
+// The rig can also be cut to a circle (setCircleMask), for a round avatar frame: the rig is drawn into a texture the size of
+// the circle, the picture of a circle (white, transparent outside) cuts it, and the result is drawn at the circle's place.
+// Everything outside the circle is gone, whatever the rig does inside it. Works for the plain, the shimmer and the lit slots.
+//
 // Main thread only (it draws).
 // ---------------------------------------------------------------------------
 class RigRenderer : public ARenderer
@@ -74,6 +78,26 @@ private:
     bool bLighting;                // static lights (setLighting)
     RigLighting lighting;
 
+    // the circle mask (setCircleMask)
+    struct MaskPass
+    {
+        SDL_Texture* pPreviousTarget = nullptr;   // where the rig is drawn again at the end
+        Uint8 nR = 0;                             // the draw colour of the renderer, given back at the end
+        Uint8 nG = 0;
+        Uint8 nB = 0;
+        Uint8 nA = 0;
+        float fSize = 0.0f;                       // the size of the texture the rig is drawn into, in screen units
+    };
+
+    bool bMask;
+    std::string strMaskKey;        // the TextureManager key of the picture of the circle
+    Vector2D maskOffset;           // the centre of the circle, from the owner's position on the screen
+    float fMaskDiameter;           // in screen units
+    SDL_Texture* pMaskTarget;      // the rig is drawn into this while the mask is on
+    int nMaskTargetSize;           // its size in pixels
+    int nMaskEpoch;                // the texture epoch it was made in
+    bool bMaskWarned;              // the picture of the circle was missing (logged once)
+
     int nTextureEpoch;
     bool bTexturesMissing;         // a slot has no texture yet (still loading): look again next frame
     int nWaitFrames;               // frames spent without the rig or a texture, to warn once
@@ -82,6 +106,7 @@ private:
     std::vector<int> vecIndex;
 
     static constexpr int WARN_AFTER_FRAMES = 300;
+    static constexpr float MASK_OVERSAMPLE = 2.0f;   // pixels of the mask texture per screen unit, so a round avatar stays sharp on a phone
 
 public:
     explicit RigRenderer(const std::string& strRigKey);
@@ -129,9 +154,19 @@ public:
     bool hasLighting() const { return this->bLighting; }
     const RigLighting& getLighting() const { return this->lighting; }
 
+    // --- circle mask ---
+    // Shows only the part of the rig that is inside a circle. strMaskKey is a TextureManager texture: a white disc that fills
+    // the picture, transparent outside (add it to the scene's ResourceGroup). centerOffset is the centre of the circle from the
+    // owner's position on the screen, fDiameter its size, both in screen units. If the picture is not loaded the rig is drawn plain.
+    void setCircleMask(const std::string& strMaskKey, const Vector2D& centerOffset, float fDiameter);
+    void clearCircleMask();
+    bool hasCircleMask() const { return this->bMask; }
+
 private:
     bool resolve();
     void refreshTextures();
     void drawBatch(SDL_Texture* pTexture, ShaderMaterial* pMaterial, float fPhase, float fFlipX, RigLightMaterial* pLitMaterial, const RigLightUniforms* pLitUniforms);
     bool getShimmerPhase(float fExtraOffset, float& fPhase) const;
+    bool beginMask(MaskPass& passOut);
+    void endMask(const MaskPass& pass, float fOriginX, float fOriginY);
 };

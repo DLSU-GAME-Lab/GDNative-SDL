@@ -27,7 +27,8 @@ Template format (all positions are PSD pixels, rotations are degrees counter-clo
     "default": "root",                                  bone for layers nobody claims
     "moveAbove": { "<layer>": [ "<layer>", ... ] },     draw order: move these layers to just above <layer>, in this order
                                                         (the PSD stacking is kept for every other layer)
-    "hidden": [ "<layer name>", ... ] }                 slots that start hidden (the other looks of a part)
+    "hidden": [ "<layer name>", ... ],                  slots that start hidden (the other looks of a part)
+    "noRim": [ "<layer name>", ... ] }                  layers that get an all black mask (no rim), whatever the mask PSD holds
 """
 import argparse
 import json
@@ -83,6 +84,8 @@ def main():
     ap.add_argument('--assets', default='.', help='the Assets folder the output is written under')
     ap.add_argument('--dir', default='', help='folder under Assets (default rigs/<name lower case>)')
     ap.add_argument('--hide', default='', help='extra layer names to start hidden, comma separated')
+    ap.add_argument('--no-rim', default='', help='extra layer names that get an all black mask (no rim), comma separated')
+    ap.add_argument('--animations', nargs='*', default=[], help='animation files ({"animations": [...]}) to put into the rig file')
     ap.add_argument('--verify', action='store_true', help='compare the assembled rig with the PSD composite')
     args = ap.parse_args()
 
@@ -129,6 +132,7 @@ def main():
     layer_bone = template.get('layers', {})
     group_bone = template.get('groups', {})
     hidden = set(template.get('hidden', [])) | set(n for n in args.hide.split(',') if n)
+    no_rim = set(template.get('noRim', [])) | set(n for n in args.no_rim.split(',') if n)
 
     # ---- layers -> png files, textures and slots
     textures, slots, warnings = [], [], []
@@ -155,6 +159,11 @@ def main():
 
         for kind, suffix in (('normal', '_n'), ('mask', '_mask')):
             if kind not in others:
+                continue
+            if kind == 'mask' and name in no_rim:
+                rel_twin = '%s/%s%s.png' % (rig_dir, name, suffix)
+                Image.new('RGBA', (w, h), (0, 0, 0, 255)).save(os.path.join(args.assets, rel_twin))
+                texture['mask'] = rel_twin
                 continue
             twin = others[kind].get(name)
             if twin is None:
@@ -190,7 +199,16 @@ def main():
             warnings.append("layer '%s' uses the blend mode %s, drawn as normal" % (name, layer.blend_mode))
         slots.append(slot)
 
-    rig = {'version': 1, 'name': args.name, 'textures': textures, 'bones': bones, 'slots': slots, 'animations': []}
+    for n in sorted(no_rim):
+        if not any(t['key'] == '%s/%s' % (args.name, n) for t in textures):
+            warnings.append("noRim: layer '%s' is not in the PSD" % n)
+
+    animations = []
+    for path in args.animations:
+        with open(path, 'r', encoding='utf-8') as f:
+            animations.extend(json.load(f)['animations'])
+
+    rig = {'version': 1, 'name': args.name, 'textures': textures, 'bones': bones, 'slots': slots, 'animations': animations}
     rig_path = os.path.join(out_dir, args.name.lower() + '.rig.json')
     with open(rig_path, 'w', encoding='utf-8', newline='\r\n') as f:
         json.dump(rig, f, indent=2)

@@ -70,16 +70,6 @@ ResourceGroup& ResourceGroup::addTextureWithMaps(const std::string& strPath, con
     return *this;
 }
 
-ResourceGroup& ResourceGroup::addTextureFolder(const std::string& strFolder, const std::string& strKey)
-{
-    Item item;
-    item.kind = Kind::TEXTURE_FOLDER;
-    item.strPath = strFolder;
-    item.strKey = strKey;
-    this->vecItem.push_back(item);
-    return *this;
-}
-
 ResourceGroup& ResourceGroup::addAudio(const std::string& strPath, const std::string& strKey)
 {
     Item item;
@@ -391,14 +381,6 @@ bool ResourceGroup::startAsync(size_t nIndex, int nPriority)
         return true;
     }
 
-    case Kind::TEXTURE_FOLDER:
-    {
-        TextureManager* pTextures = TextureManager::getInstance();
-        if (!pTextures) return false;
-        pTextures->loadFromFolderAsync(item.strPath, item.strKey, nPriority, onFinished);
-        return true;
-    }
-
     case Kind::AUDIO:
     {
         AudioManager* pAudio = AudioManager::getInstance();
@@ -535,8 +517,7 @@ AResourceManager* ResourceGroup::getManager(const Item& item) const
     switch (item.kind)
     {
     case Kind::TEXTURE:
-    case Kind::TEXTURE_FRAMES:
-    case Kind::TEXTURE_FOLDER: return TextureManager::getInstance();
+    case Kind::TEXTURE_FRAMES: return TextureManager::getInstance();
     case Kind::AUDIO:          return AudioManager::hasInstance() ? AudioManager::getInstance() : nullptr;
     case Kind::FONT:           return FontManager::getInstance();
     case Kind::DATA_ASSET:     return DataAssetManager::getInstance();
@@ -562,12 +543,6 @@ bool ResourceGroup::acquire(Item& item)
     {
         TextureManager* pTextures = TextureManager::getInstance();
         return pTextures && pTextures->acquireFrames(item.strKey, item.vecPath);
-    }
-
-    case Kind::TEXTURE_FOLDER:
-    {
-        TextureManager* pTextures = TextureManager::getInstance();
-        return pTextures && pTextures->loadFromFolder(item.strPath, item.strKey);
     }
 
     case Kind::AUDIO:
@@ -607,8 +582,7 @@ void ResourceGroup::release(Item& item)
     switch (item.kind)
     {
     case Kind::TEXTURE:
-    case Kind::TEXTURE_FRAMES:
-    case Kind::TEXTURE_FOLDER: pManager = TextureManager::getInstance(); break;
+    case Kind::TEXTURE_FRAMES: pManager = TextureManager::getInstance(); break;
     case Kind::AUDIO:          pManager = AudioManager::hasInstance() ? AudioManager::getInstance() : nullptr; break;
     case Kind::FONT:           pManager = FontManager::getInstance(); break;
     case Kind::DATA_ASSET:     pManager = DataAssetManager::getInstance(); break;

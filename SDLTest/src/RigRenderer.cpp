@@ -15,13 +15,17 @@
 RigRenderer::RigRenderer(const std::string& strRigKey)
     : ARenderer("RigRenderer"), strRigKey(strRigKey), pData(nullptr), pPose(nullptr),
     bShimmer(false), bSweep(false), bHasStyle(false), fShimmerSpeed(0.45f), fShimmerCooldown(5.0f),
-    fShimmerOffset(0.0f), fShimmerStagger(0.0f), bLighting(false), nTextureEpoch(0), bTexturesMissing(true), nWaitFrames(0)
+    fShimmerOffset(0.0f), fShimmerStagger(0.0f), bLighting(false), bMask(false), fMaskDiameter(0.0f), pMaskTarget(nullptr),
+    nMaskTargetSize(0), nMaskEpoch(0), bMaskWarned(false), nTextureEpoch(0), bTexturesMissing(true), nWaitFrames(0)
 {}
 
 RigRenderer::~RigRenderer()
 {
     delete this->pPose;
     this->pPose = nullptr;
+
+    if (this->pMaskTarget) SDL_DestroyTexture(this->pMaskTarget);
+    this->pMaskTarget = nullptr;
 }
 
 // resolve: O(1) once the rig is there. Until then one hash lookup per call.
@@ -177,6 +181,22 @@ void RigRenderer::perform()
     const float fTintB = this->mColor.b / 255.0f;
     const float fTintA = this->mColor.a / 255.0f;
 
+    // the circle mask: from here on the rig is drawn into a texture, so every corner is shifted by the texture's place on the screen
+    MaskPass maskPass;
+    bool bMasked = false;
+    float fOriginX = 0.0f;
+    float fOriginY = 0.0f;
+    if (this->bMask)
+    {
+        bMasked = this->beginMask(maskPass);
+        if (bMasked)
+        {
+            const Vector2D maskCenter = this->matRoot.getPosition() + this->maskOffset;
+            fOriginX = std::floor(maskCenter.x - maskPass.fSize * 0.5f + 0.5f);
+            fOriginY = std::floor(maskCenter.y - maskPass.fSize * 0.5f + 0.5f);
+        }
+    }
+
     this->vecVertex.clear();
     this->vecIndex.clear();
     SDL_Texture* pBatchTexture = nullptr;
@@ -219,8 +239,8 @@ void RigRenderer::perform()
         {
             const Vector2D point = matrix.transformPoint(Vector2D(afCornerX[c], afCornerY[c]));
 
-            aVertex[c].position.x = point.x;
-            aVertex[c].position.y = point.y;
+            aVertex[c].position.x = point.x - fOriginX;
+            aVertex[c].position.y = point.y - fOriginY;
             aVertex[c].color.r = slot.color.r * fTintR;
             aVertex[c].color.g = slot.color.g * fTintG;
             aVertex[c].color.b = slot.color.b * fTintB;
@@ -313,6 +333,8 @@ void RigRenderer::perform()
     }
 
     this->drawBatch(pBatchTexture, pBatchMaterial, fBatchPhase, fBatchFlipX, pBatchLit, &batchUniforms);
+
+    if (bMasked) this->endMask(maskPass, fOriginX, fOriginY);
 }
 
 // drawBatch: one SDL_RenderGeometry call for the quads collected so far, with the material bound around it when there is one
@@ -365,6 +387,97 @@ void RigRenderer::setLighting(const RigLighting& lighting)
 void RigRenderer::clearLighting()
 {
     this->bLighting = false;
+}
+
+void RigRenderer::setCircleMask(const std::string& strMaskKey, const Vector2D& centerOffset, float fDiameter)
+{
+    this->strMaskKey = strMaskKey;
+    this->maskOffset = centerOffset;
+    this->fMaskDiameter = fDiameter;
+    this->bMask = fDiameter > 0.0f;
+}
+
+void RigRenderer::clearCircleMask()
+{
+    this->bMask = false;
+}
+
+// beginMask: the rig is drawn into a texture the size of the circle, at MASK_OVERSAMPLE pixels per screen unit. False when the
+// mask cannot be used (the picture of the circle is not loaded yet, the texture cannot be made): the rig is drawn plain.
+bool RigRenderer::beginMask(MaskPass& passOut)
+{
+    SDL_Texture* pCircle = TextureManager::getInstance()->get(this->strMaskKey);
+    if (!pCircle)
+    {
+        if (!this->bMaskWarned)
+        {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "[RigRenderer] rig '%s': the mask texture '%s' is not loaded, the rig is drawn without the mask",
+                this->strRigKey.c_str(), this->strMaskKey.c_str());
+            this->bMaskWarned = true;
+        }
+        return false;
+    }
+
+    const int nPixels = (int)std::ceil(this->fMaskDiameter * MASK_OVERSAMPLE);
+    if (this->pMaskTarget && (this->nMaskTargetSize != nPixels || this->nMaskEpoch != TextureManager::getEpoch()))
+    {
+        SDL_DestroyTexture(this->pMaskTarget);
+        this->pMaskTarget = nullptr;
+    }
+
+    if (!this->pMaskTarget)
+    {
+        this->pMaskTarget = SDL_CreateTexture(this->pRenderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, nPixels, nPixels);
+        if (!this->pMaskTarget)
+        {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "[RigRenderer] rig '%s': the mask texture failed: %s, the mask is off",
+                this->strRigKey.c_str(), SDL_GetError());
+            this->bMask = false;
+            return false;
+        }
+        SDL_SetTextureBlendMode(this->pMaskTarget, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
+        this->nMaskTargetSize = nPixels;
+        this->nMaskEpoch = TextureManager::getEpoch();
+    }
+
+    passOut.pPreviousTarget = SDL_GetRenderTarget(this->pRenderer);
+    SDL_GetRenderDrawColor(this->pRenderer, &passOut.nR, &passOut.nG, &passOut.nB, &passOut.nA);
+    passOut.fSize = (float)nPixels / MASK_OVERSAMPLE;
+
+    if (!SDL_SetRenderTarget(this->pRenderer, this->pMaskTarget))
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "[RigRenderer] rig '%s': SDL_SetRenderTarget failed: %s", this->strRigKey.c_str(), SDL_GetError());
+        return false;
+    }
+    SDL_SetRenderScale(this->pRenderer, MASK_OVERSAMPLE, MASK_OVERSAMPLE);
+    SDL_SetRenderDrawColor(this->pRenderer, 0, 0, 0, 0);
+    SDL_RenderClear(this->pRenderer);
+    return true;
+}
+
+// endMask: the circle keeps only what is inside it (colour and alpha are multiplied by the alpha of the picture), then the texture
+// goes on the screen, at the place the corners were shifted from
+void RigRenderer::endMask(const MaskPass& pass, float fOriginX, float fOriginY)
+{
+    SDL_Texture* pCircle = TextureManager::getInstance()->get(this->strMaskKey);
+    if (pCircle)
+    {
+        const SDL_BlendMode multiply = SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_SRC_ALPHA, SDL_BLENDOPERATION_ADD,
+            SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_SRC_ALPHA, SDL_BLENDOPERATION_ADD);
+        SDL_BlendMode previous = SDL_BLENDMODE_BLEND;
+        SDL_GetTextureBlendMode(pCircle, &previous);
+        SDL_SetTextureBlendMode(pCircle, multiply);
+
+        const SDL_FRect whole = { 0.0f, 0.0f, pass.fSize, pass.fSize };
+        SDL_RenderTexture(this->pRenderer, pCircle, NULL, &whole);
+        SDL_SetTextureBlendMode(pCircle, previous);
+    }
+
+    SDL_SetRenderTarget(this->pRenderer, pass.pPreviousTarget);
+    SDL_SetRenderDrawColor(this->pRenderer, pass.nR, pass.nG, pass.nB, pass.nA);
+
+    const SDL_FRect dest = { fOriginX, fOriginY, pass.fSize, pass.fSize };
+    SDL_RenderTexture(this->pRenderer, this->pMaskTarget, NULL, &dest);
 }
 
 // setLit / setShimmer: the maps may not be looked up yet, so the next draw looks again

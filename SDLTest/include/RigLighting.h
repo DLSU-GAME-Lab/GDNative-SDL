@@ -38,7 +38,7 @@ static_assert(sizeof(RigLightUniforms) == 240, "RigLightUniforms has to match th
 // every part are turned with the part (and the directions are turned by the camera).
 //
 // The settings are a JSON file the game and rig_lit_preview.py both read, so a look can be tuned on the desktop:
-//   { "ambient": [0.8, 0.9, 0.7], "rimPower": 4.0,
+//   { "ambient": [0.8, 0.9, 0.7], "rimPower": 4.0, "saturation": 0.8,
 //     "lights": [ { "direction": [-1, 0.25, 0.08], "color": [0, 1, 0.24], "body": 0, "rim": 2 }, ... ] }
 // ---------------------------------------------------------------------------
 class RigLighting
@@ -48,6 +48,7 @@ public:
 
     float afAmbient[3];
     float fRimPower;                // the higher, the thinner the rim (front facing normals reach it less)
+    float fSaturation;              // 1 = the colours of the picture as drawn, 0 = grey; the rim colours are not affected
     int nLightCount;                // how many of aLight are in use
     RigLight aLight[MAX_LIGHTS];
 

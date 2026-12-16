@@ -71,8 +71,6 @@ public:
     // normal map and mask), so "gems/mine.png" / "BombS" also gives "BombS_Normal"
     // and "BombS_Mask"
     ResourceGroup& addTextureWithMaps(const std::string& strPath, const std::string& strKey);
-    // the numbered frames of a folder, loaded under one key
-    ResourceGroup& addTextureFolder(const std::string& strFolder, const std::string& strKey);
     ResourceGroup& addAudio(const std::string& strPath, const std::string& strKey);
     // the files of one key, in order, for animations that are listed by hand
     ResourceGroup& addTextureFrames(const std::string& strKey, const std::vector<std::string>& vecPath);
@@ -155,7 +153,7 @@ public:
     size_t getFailedCount() const { return nFailed; }   // items the last loadAll() could not load
 
 private:
-    enum class Kind { TEXTURE, TEXTURE_FRAMES, TEXTURE_FOLDER, AUDIO, FONT, DATA_ASSET, RIG };
+    enum class Kind { TEXTURE, TEXTURE_FRAMES, AUDIO, FONT, DATA_ASSET, RIG };
 
     struct Item
     {

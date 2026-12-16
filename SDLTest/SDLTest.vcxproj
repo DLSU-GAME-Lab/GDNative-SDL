@@ -142,6 +142,7 @@
     <ClCompile Include="src\AudioPlayer.cpp" />
     <ClCompile Include="src\Bubble.cpp" />
     <ClCompile Include="src\BubbleManager.cpp" />
+    <ClCompile Include="src\BuyButtonState.cpp" />
     <ClCompile Include="src\DataAssetManager.cpp" />
     <ClCompile Include="src\DataAssetResource.cpp" />
     <ClCompile Include="src\DeviceResetTest.cpp" />
@@ -151,6 +152,7 @@
     <ClCompile Include="src\GemHunterMatch.cpp" />
     <ClCompile Include="src\GemManager.cpp" />
     <ClCompile Include="src\GemSwapper.cpp" />
+    <ClCompile Include="src\InventoryManager.cpp" />
     <ClCompile Include="src\Level_1_Scene.cpp" />
     <ClCompile Include="src\Level_2_Scene.cpp" />
     <ClCompile Include="src\Level_3_Scene.cpp" />
@@ -266,6 +268,7 @@
     <ClInclude Include="include\AudioPlayer.h" />
     <ClInclude Include="include\Bubble.h" />
     <ClInclude Include="include\BubbleManager.h" />
+    <ClInclude Include="include\BuyButtonState.h" />
     <ClInclude Include="include\DataAssetManager.h" />
     <ClInclude Include="include\DataAssetResource.h" />
     <ClInclude Include="include\DialogueToggle.h" />
@@ -325,6 +328,7 @@
     <ClInclude Include="include\IAnimatorListener.h" />
     <ClInclude Include="include\IMouseInputListener.h" />
     <ClInclude Include="include\InspectorScreen.h" />
+    <ClInclude Include="include\InventoryManager.h" />
     <ClInclude Include="include\IResourceListener.h" />
     <ClInclude Include="include\Level_1_Scene.h" />
     <ClInclude Include="include\Level_2_Scene.h" />

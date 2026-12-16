@@ -6,7 +6,7 @@
     "eyebrow_r_bone":   { "bone": "eyebrow_r", "channels": ["translate"] },
     "eyebrow_l_bone":   { "bone": "eyebrow_l", "channels": ["translate"] },
     "mouth_bone":       { "bone": "mouth", "channels": ["scale"] },
-    "pupil_r_bone":     { "bone": "pupil_r", "channels": ["translate"] },
+    "pupil_r_bone":     { "bone": "pupil_r", "alsoDrives": ["pupil_l"], "channels": ["translate"] },
     "hair_back_bone_m": { "bone": "hair_below", "gain": 0.5, "channels": ["rotate"] }
   },
   "ik": {

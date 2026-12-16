@@ -48,14 +48,13 @@ public:
     // no reference was taken.
     bool acquireFrames(const std::string& strKey, const std::vector<std::string>& vecPath);
 
-    // The same two in the background, for ResourceGroup: the frames are read and decoded
+    // The same in the background, for ResourceGroup: the frames are read and decoded
     // on a worker thread, the textures are created on the main thread. The callback is
     // called once, on the main thread (at once when the key is loaded already, where
     // missing frames are added right here as in the synchronous path). A key that is still
     // loading only gets a reference; the frames of this call are not merged into it.
     // See AResourceManager::loadAsync.
     bool acquireFramesAsync(const std::string& strKey, const std::vector<std::string>& vecPath, int nPriority, LoadCallback onFinished);
-    bool loadFromFolderAsync(std::string strPath, const std::string& strName, int nPriority, LoadCallback onFinished);
 
     // --- render device reset (SDL_EVENT_RENDER_DEVICE_RESET) ---
     // The textures are lost, SDL asks the app to recreate them. reloadAfterDeviceReset() rebuilds
@@ -76,7 +75,6 @@ public:
 
     // return true when the texture (or at least one frame) is available
     bool load(std::string assetPath, std::string strName);
-    bool loadFromFolder(std::string strPath, std::string strName);
     void unload(std::string strName);
     std::vector<SDL_Texture*> getTexture(std::string strName, int nStart = -1, int nEnd = -1);
     SDL_Texture* get(const std::string& strName);
@@ -100,8 +98,6 @@ private:
     TextureManager& operator=(const TextureManager&) = delete;
 
 private:
-    int extractFrameNumber(const std::string& filename);
-    void collectFrames(const std::string& strPath, std::vector<std::string>& vecFrameOut);
     bool loadFrames(const std::string& strName, const std::string& strPath, const std::vector<std::string>& vecFrame);
     bool loadFramesAsync(const std::string& strName, const std::string& strPath, const std::vector<std::string>& vecFrame, int nPriority, LoadCallback onFinished);
     TextureResource* findTexture(const std::string& strName) const;

@@ -10,7 +10,10 @@
 // The model: lights are fixed in the world (the renderer gives their directions in screen space, turned by the camera),
 // the normals of a part are turned with the part, so the lighting stays where the lights are while the part moves.
 //   body = ambient + sum( light colour * body intensity * max(n . L, 0) )          multiplies the picture
-//   rim  = sum( light colour * rim intensity * max(n . L, 0)^rimPower )            added where the mask's red channel is set
+//   rim  = sum( light colour * rim intensity * max(n . L, 0)^rimPower )            where the mask's red channel is set, the picture
+//          turns into the colour of the rim (the strongest channel of the sum, capped at 1, is how far), so a rim of 1.4 is a solid line
+//          of the light's own colour and does not wash out to white
+// The saturation (rim.y) is applied to the picture before the body is multiplied in; the rim colours are not touched by it.
 // The mask (red = outline) keeps the rim to the edges and inner outlines, which is what makes the thin coloured lines.
 #version 450
 
@@ -37,12 +40,13 @@ PARAMS Params
     vec4 lightDir[4];    // xyz = direction TO the light (x right, y down, z towards the viewer), w = 1 when the light is on
     vec4 lightColor[4];  // rgb
     vec4 lightParams[4]; // x = body intensity, y = rim intensity
-    vec4 rim;            // x = rim power
+    vec4 rim;            // x = rim power, y = saturation of the picture (1 = as drawn, 0 = grey)
 } u;
 
 void main()
 {
     vec4 base = texture(u_texture, v_uv) * v_color;
+    base.rgb = mix(vec3(dot(base.rgb, vec3(0.299, 0.587, 0.114))), base.rgb, u.rim.y);
 
     // the normal map: green points up in the map, y points down on the screen
     vec3 t = texture(u_normal, v_uv).xyz * 2.0 - 1.0;
@@ -66,5 +70,8 @@ void main()
         }
     }
 
-    o_color = vec4(base.rgb * body + rim * rimMask, base.a);
+    // the rim takes the place of the picture: its colour is the hue of the lights, how far it goes is its strongest channel
+    float rimStrength = max(rim.r, max(rim.g, rim.b));
+    vec3 rimColor = rim / max(rimStrength, 0.0001);
+    o_color = vec4(mix(base.rgb * body, rimColor, min(rimStrength, 1.0) * rimMask), base.a);
 }

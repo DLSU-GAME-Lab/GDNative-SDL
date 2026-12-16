@@ -27,7 +27,8 @@ rigid pictures), bones the map does not name. The report lists both, so the map 
 Map file (JSON):
   { "ppu": 100,
     "bones": { "<unity bone name>": "<our bone>"  or  { "bone": "<our bone>", "gain": 1.0, "frameDegrees": 0,
-                                                       "swapAxes": false, "channels": ["rotate","translate","scale"] } },
+                                                       "swapAxes": false, "channels": ["rotate","translate","scale"],
+                                                       "alsoDrives": ["<another of our bones that gets the same track>"] } },
     "ik":    { "<unity target name>": { "bone": "<our bone>", "reach": 180, "gain": 1.0 } },
     "ignore": [ "<glob of unity bone names that are knowingly not converted>" ] }
 Unity names are the last part of the curve's path ("root_bone/.../head_bone" -> "head_bone").
@@ -224,21 +225,23 @@ def main():
         entry = spec.get('bones', {}).get(leaf)
         if entry is not None:
             e = {'bone': entry} if isinstance(entry, str) else entry
-            bone = e['bone']
-            if rig and bone not in bone_index:
-                sys.exit("the map sends '%s' to '%s', which is not a bone of the rig" % (leaf, bone))
+            abone = [e['bone']] + list(e.get('alsoDrives', []))
+            for bone in abone:
+                if rig and bone not in bone_index:
+                    sys.exit("the map sends '%s' to '%s', which is not a bone of the rig" % (leaf, bone))
             channels = e.get('channels', ['rotate', 'translate', 'scale'])
             gain = e.get('gain', 1.0)
             used.add(curve.path)
-            if curve.kind == 'euler' and 'rotate' in channels:
-                fn, axes = rotate_delta(curve, gain)
-                add(bone, 'rotate', build_track(curve, fn, axes, 'rotate', args.bake_rate, duration), leaf + ' (euler)', fn)
-            elif curve.kind == 'position' and 'translate' in channels:
-                fn, axes = translate_delta(curve, gain, ppu, e.get('frameDegrees', 0.0))
-                add(bone, 'translate', build_track(curve, fn, axes, 'translate', args.bake_rate, duration), leaf + ' (position)', fn)
-            elif curve.kind == 'scale' and 'scale' in channels:
-                fn, axes = scale_ratio(curve, e.get('swapAxes', False))
-                add(bone, 'scale', build_track(curve, fn, axes, 'scale', args.bake_rate, duration), leaf + ' (scale)', fn)
+            for bone in abone:
+                if curve.kind == 'euler' and 'rotate' in channels:
+                    fn, axes = rotate_delta(curve, gain)
+                    add(bone, 'rotate', build_track(curve, fn, axes, 'rotate', args.bake_rate, duration), leaf + ' (euler)', fn)
+                elif curve.kind == 'position' and 'translate' in channels:
+                    fn, axes = translate_delta(curve, gain, ppu, e.get('frameDegrees', 0.0))
+                    add(bone, 'translate', build_track(curve, fn, axes, 'translate', args.bake_rate, duration), leaf + ' (position)', fn)
+                elif curve.kind == 'scale' and 'scale' in channels:
+                    fn, axes = scale_ratio(curve, e.get('swapAxes', False))
+                    add(bone, 'scale', build_track(curve, fn, axes, 'scale', args.bake_rate, duration), leaf + ' (scale)', fn)
             continue
 
         entry = spec.get('ik', {}).get(leaf)

@@ -2,6 +2,8 @@
 #include "GameObjectManager.h"
 #include "AudioManager.h"
 #include "StoreManager.h"
+#include <iostream>
+
 TrackerManager* TrackerManager::P_SHARED_INSTANCE = NULL;
 
 
@@ -25,16 +27,21 @@ void TrackerManager::initialize(std::string strName, AGameObject* pOwner)
 	P_SHARED_INSTANCE = new TrackerManager(strName, pOwner);
 	EventBroadcaster::getInstance()->registerListener(P_SHARED_INSTANCE);
 }
+
 void TrackerManager::destroy()
 {
+	if (P_SHARED_INSTANCE == NULL) return;
+
 	EventBroadcaster::getInstance()->unregisterListener(P_SHARED_INSTANCE);
 	delete P_SHARED_INSTANCE;
-
+	P_SHARED_INSTANCE = NULL;
 }
+
 void TrackerManager::perform()
 {
 
 }
+
 void TrackerManager::registerTracker(Tracker* pTracker)
 {
 	this->vecTracker.push_back(pTracker);
@@ -50,9 +57,6 @@ void TrackerManager::unRegisterTracker(Tracker* pTracker)
 
 void TrackerManager::unRegisterAllTracker()
 {
-	for (Tracker* pTracker : this->vecTracker)
-		this->unRegisterTracker(pTracker);
-
 	this->vecTracker.clear();
 }
 
@@ -89,37 +93,32 @@ bool TrackerManager::CheckVictory()
 
 void TrackerManager::onEventTrigger(std::unordered_map<std::string, void*> mapParameter)
 {
-	GemType EType;
-	int nNumber;
-	if(this->bTrackerEnabled)
+	if (!this->bTrackerEnabled || this->bVictory) return;
+
+	// an event without both values is ignored
+	if (mapParameter.find("GemType") == mapParameter.end() || mapParameter.find("RemovedNumber") == mapParameter.end()) return;
+
+	GemType EType = *static_cast<GemType*>(mapParameter["GemType"]);
+	int nNumber = *static_cast<int*>(mapParameter["RemovedNumber"]);
+
+	for (Tracker* pTracker : this->vecTracker)
 	{
-		if (mapParameter.find("GemType") != mapParameter.end() && mapParameter.find("RemovedNumber") != mapParameter.end())
+		if (pTracker->getGemType() == EType)
 		{
-			EType = *static_cast<GemType*>(mapParameter["GemType"]);
-			nNumber = *static_cast<int*>(mapParameter["RemovedNumber"]);
-		}
-
-		for (Tracker* pTracker : this->vecTracker)
-		{
-			if (pTracker->getGemType() == EType)
-			{
-				pTracker->updateScore(nNumber);
-			}
-		}
-		this->bVictory = this->CheckVictory();
-		if (this->bVictory)
-		{
-			std::unordered_map<std::string, void*> victoryParams;
-
-			//broadcast event for victory screen
-			victoryParams["isVictory"] = static_cast<void*>(&this->bVictory);
-			EventBroadcaster::getInstance()->broadcast(EventKey::GAME_END, victoryParams);
-			AudioManager::getInstance()->play(new AudioPlayer("Win_SFX", AudioGroupTag::SFX));
-			AudioManager::getInstance()->play(new AudioPlayer("Win_Laugh", AudioGroupTag::SFX));
+			pTracker->updateScore(nNumber);
 		}
 	}
+	this->bVictory = this->CheckVictory();
+	if (this->bVictory)
+	{
+		std::unordered_map<std::string, void*> victoryParams;
 
-
+		//broadcast event for victory screen
+		victoryParams["isVictory"] = static_cast<void*>(&this->bVictory);
+		EventBroadcaster::getInstance()->broadcast(EventKey::GAME_END, victoryParams);
+		AudioManager::getInstance()->play(new AudioPlayer("Win_SFX", AudioGroupTag::SFX));
+		AudioManager::getInstance()->play(new AudioPlayer("Win_Laugh", AudioGroupTag::SFX));
+	}
 }
 
 EventKey TrackerManager::getKey()

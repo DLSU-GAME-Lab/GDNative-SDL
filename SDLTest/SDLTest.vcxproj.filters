@@ -61,9 +61,6 @@
     <Filter Include="GameObject\GUI">
       <UniqueIdentifier>{193cc777-56c0-488e-9902-6cb3538c7f60}</UniqueIdentifier>
     </Filter>
-    <Filter Include="GameObject\Platformer">
-      <UniqueIdentifier>{48c65fc3-753c-4ba4-af97-885c08950dae}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Singleton\Audio">
       <UniqueIdentifier>{01e3ee1b-d397-43b1-a7be-37108110a65a}</UniqueIdentifier>
     </Filter>
@@ -264,12 +261,6 @@
     <ClCompile Include="src\Text.cpp">
       <Filter>GameObject\GUI</Filter>
     </ClCompile>
-    <ClCompile Include="src\Gem.cpp">
-      <Filter>GameObject\Platformer</Filter>
-    </ClCompile>
-    <ClCompile Include="src\TileMap.cpp">
-      <Filter>GameObject\Platformer</Filter>
-    </ClCompile>
     <ClCompile Include="src\AudioClip.cpp">
       <Filter>Singleton\Audio</Filter>
     </ClCompile>
@@ -455,6 +446,18 @@
     </ClCompile>
     <ClCompile Include="src\RigLightManager.cpp">
       <Filter>Singleton\Rig</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Gem.cpp">
+      <Filter>GameObject</Filter>
+    </ClCompile>
+    <ClCompile Include="src\TileMap.cpp">
+      <Filter>GameObject</Filter>
+    </ClCompile>
+    <ClCompile Include="src\BuyButtonState.cpp">
+      <Filter>Component\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\InventoryManager.cpp">
+      <Filter>Singleton</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -680,12 +683,6 @@
     <ClInclude Include="include\Text.h">
       <Filter>GameObject\GUI</Filter>
     </ClInclude>
-    <ClInclude Include="include\Gem.h">
-      <Filter>GameObject\Platformer</Filter>
-    </ClInclude>
-    <ClInclude Include="include\TileMap.h">
-      <Filter>GameObject\Platformer</Filter>
-    </ClInclude>
     <ClInclude Include="include\AudioClip.h">
       <Filter>Singleton\Audio</Filter>
     </ClInclude>
@@ -889,6 +886,18 @@
     </ClInclude>
     <ClInclude Include="include\RigLightManager.h">
       <Filter>Singleton\Rig</Filter>
+    </ClInclude>
+    <ClInclude Include="include\Gem.h">
+      <Filter>GameObject</Filter>
+    </ClInclude>
+    <ClInclude Include="include\TileMap.h">
+      <Filter>GameObject</Filter>
+    </ClInclude>
+    <ClInclude Include="include\BuyButtonState.h">
+      <Filter>Component\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="include\InventoryManager.h">
+      <Filter>Singleton</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

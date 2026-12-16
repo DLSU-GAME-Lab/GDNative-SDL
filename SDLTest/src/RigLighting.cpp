@@ -49,7 +49,7 @@ namespace
     }
 }
 
-RigLighting::RigLighting() : afAmbient{ 0.6f, 0.6f, 0.6f }, fRimPower(1.0f), nLightCount(0) {}
+RigLighting::RigLighting() : afAmbient{ 0.6f, 0.6f, 0.6f }, fRimPower(1.0f), fSaturation(1.0f), nLightCount(0) {}
 
 // parse: the work is done on a copy, so a file that fails halfway leaves lightingOut alone
 bool RigLighting::parse(const char* pText, size_t nSize, RigLighting& lightingOut, std::string& strErrorOut)
@@ -64,6 +64,8 @@ bool RigLighting::parse(const char* pText, size_t nSize, RigLighting& lightingOu
         if (root.contains("ambient")) readVector(root, "ambient", 3, lighting.afAmbient);
         lighting.fRimPower = readFloat(root, "rimPower", 1.0f);
         if (lighting.fRimPower < 0.0f) throw std::runtime_error("'rimPower' cannot be negative");
+        lighting.fSaturation = readFloat(root, "saturation", 1.0f);
+        if (lighting.fSaturation < 0.0f) throw std::runtime_error("'saturation' cannot be negative");
 
         auto it = root.find("lights");
         if (it != root.end() && !it->is_null())
@@ -116,6 +118,7 @@ std::string RigLighting::toString() const
     Json root = Json::object();
     root["ambient"] = Json::array({ rounded(afAmbient[0]), rounded(afAmbient[1]), rounded(afAmbient[2]) });
     root["rimPower"] = rounded(fRimPower);
+    root["saturation"] = rounded(fSaturation);
 
     Json lights = Json::array();
     for (int i = 0; i < nLightCount; i++)
@@ -140,6 +143,7 @@ void RigLighting::pack(const float afOrientation[4], float fCameraAngle, RigLigh
     for (int i = 0; i < 4; i++) uniformsOut.q[i] = afOrientation[i];
     for (int i = 0; i < 3; i++) uniformsOut.ambient[i] = afAmbient[i];
     uniformsOut.rim[0] = fRimPower;
+    uniformsOut.rim[1] = fSaturation;
 
     const float fCos = std::cos(fCameraAngle * RIG_DEG_TO_RAD);
     const float fSin = std::sin(fCameraAngle * RIG_DEG_TO_RAD);

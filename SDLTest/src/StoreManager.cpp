@@ -1,6 +1,10 @@
 #include "StoreManager.h"
 #include "iostream"
 #include "EventBroadcaster.h"
+#include "GameObjectManager.h"
+#include "InventoryManager.h"
+#include "Text.h"
+
 bool StoreManager::purchaseItem(std::string itemID)
 {
     if (itemID == "Coins")
@@ -18,46 +22,68 @@ bool StoreManager::purchaseItem(std::string itemID)
 
     StoreItem& item = it->second;
 
-    if (this->nCoins < item.nPrice)
+    if (this->getCoins() < item.nPrice)
     {
         std::cout << "[StoreManager] Not enough coins to purchase: " << item.strName << std::endl;
         return false;
     }
 
-    this->nCoins -= item.nPrice;
-    std::cout << "[StoreManager] Purchased: " << item.strName << std::endl;
+    this->subtractCoins(item.nPrice);
+    InventoryManager::getInstance()->addItem(itemID);
+    std::cout << "[StoreManager] Purchased: " << item.strName << " (owned: " << this->getItemCount(itemID) << ")" << std::endl;
+
+    // only the boosters have a count on screen
+    AGameObject* pCount = GameObjectManager::getInstance()->findObjectByName(itemID + "_Count");
+    if (pCount != NULL) ((Text*)pCount)->setMessage(std::to_string(this->getItemCount(itemID)));
+
     return true;
-    
+
 }
 
 void StoreManager::addStoreItem(std::string itemID, int nPrice, std::string strTextureKey)
 {
     StoreItem newItem;
     newItem.nPrice = nPrice;
-	newItem.strName = itemID;
+    newItem.strName = itemID;
     newItem.strTextureKey = strTextureKey;
     this->storeItems[itemID] = newItem;
 }
 
 void StoreManager::unloadStoreItems()
 {
-	this->storeItems.clear();
+    this->storeItems.clear();
 }
 
 int StoreManager::getCoins() const
 {
-    return this->nCoins;
+    return InventoryManager::getInstance()->getCoins();
+}
+
+int StoreManager::getItemCount(std::string itemID) const
+{
+    return InventoryManager::getInstance()->getItemCount(itemID);
 }
 
 void StoreManager::addCoins(int amount)
 {
-    this->nCoins += amount;
+    InventoryManager::getInstance()->addCoins(amount);
 }
 
 void StoreManager::subtractCoins(int amount)
 {
-	this->nCoins -= amount;
+    InventoryManager::getInstance()->subtractCoins(amount);
 }
+
+void StoreManager::setShopOpen(bool bShopOpen)
+{
+    this->bShopOpen = bShopOpen;
+}
+
+bool StoreManager::isShopOpen() const
+{
+    return this->bShopOpen;
+}
+
 void StoreManager::printStoreItems()
 {
     for (const auto& pair : this->storeItems)
@@ -76,22 +102,23 @@ StoreManager* StoreManager::P_SHARED_INSTANCE = NULL;
 
 StoreManager::StoreManager()
 {
-	this->EKey = EventKey::SHOP_PURCHASE;
-	this->bListenerEnabled = true;
+    this->EKey = EventKey::SHOP_PURCHASE;
+    this->bListenerEnabled = true;
+    this->bShopOpen = false;
 }
 
 void StoreManager::initialize()
 {
     P_SHARED_INSTANCE = new StoreManager();
     //Initialize font loading
-	EventBroadcaster::getInstance()->registerListener(P_SHARED_INSTANCE);
-   
+    EventBroadcaster::getInstance()->registerListener(P_SHARED_INSTANCE);
+
 }
 
 void StoreManager::destroy()
 {
     EventBroadcaster::getInstance()->unregisterListener(P_SHARED_INSTANCE);
-	P_SHARED_INSTANCE->unloadStoreItems();
+    P_SHARED_INSTANCE->unloadStoreItems();
     if (P_SHARED_INSTANCE)
     {
         delete P_SHARED_INSTANCE;
@@ -109,8 +136,8 @@ void StoreManager::onEventTrigger(std::unordered_map<std::string, void*> mapPara
     std::cout << "Coins: " << this->getCoins() << "\n";
     std::string itemID = *static_cast<std::string*>(mapParameter["Sender"]);
 
-	this->purchaseItem(itemID);
-	std::cout << "Coins: " << this->getCoins() << "\n";
+    this->purchaseItem(itemID);
+    std::cout << "Coins: " << this->getCoins() << "\n";
 }
 EventKey StoreManager::getKey()
 {

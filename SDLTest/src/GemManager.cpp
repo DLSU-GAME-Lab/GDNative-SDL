@@ -5,6 +5,7 @@
 #include <ctime>
 #include <cstdlib>
 #include <algorithm>
+#include <unordered_set>
 
 #include "EventBroadcaster.h"
 #include "AudioManager.h"
@@ -14,6 +15,10 @@
 #include "Settings.h"
 #include "StoreManager.h"
 #include "Sprite.h"
+#include "Rig.h"
+#include "RigAnimator.h"
+#include "RigRenderer.h"
+#include "RigLighting.h"
 
 #include "GUIUtils.h"
 #include "GUIButton.h"
@@ -22,6 +27,7 @@
 #include "Background.h"
 
 #include "GUIToggle.h"
+#include "Text.h"
 
 void GemManager::onAttach()
 {
@@ -52,19 +58,21 @@ static ResourceGroup& getResources()
     {
         resources.addTexture("title_screen_pngs/Sprite_bg.png", "Level_Background");
         resources.addTexture("title_screen_pngs/Sprite_Window.png", "UI_Container");
-        resources.addTexture("title_screen_pngs/UI_mermaid.png", "UI_Mermaid");
+        resources.addRig("rigs/mermaid/mermaid.rig.json", "Mermaid", true);   // true = with the normal maps and masks
         resources.addTexture("Menu/Sprite_UI_TopBar_BG_2.png", "Top_UI_Container");
         resources.addTexture("Menu/Sprite_Close.png", "Close_Button");
         resources.addTexture("Menu/Sprite_UI_setupicon.png", "Settings");
         resources.addTexture("Menu/Sprite_UI_TopBar_BG_round.png", "Level_Container_Extra");
         resources.addTexture("Menu/Sprite_UI_booster.png", "UI_Booster");
         resources.addTexture("Menu/Sprite_UI_Avatar_frame.png", "Avatar_Frame");
+        resources.addTexture("Menu/Circle.png", "Circle_Mask");
         resources.addTexture("Menu/UI_Panel.png", "UI_Panel");
         resources.addTexture("Menu/Sprite_coin_icon.png", "Coin");
         resources.addTexture("Menu/Sprite_ribbon_victory.png", "Victory_Ribbon");
         resources.addTexture("Menu/Sprite_ribbon_defeat.png", "Defeat_Ribbon");
         resources.addTexture("Menu/Sprite_Button_green.png", "Green_Button");
         resources.addTexture("Menu/Sprite_Button_Blue.png", "Blue_Button");
+        resources.addTexture("Menu/Sprite_Button_Gray.png", "Gray_Button");
         resources.addTexture("title_screen_pngs/Background_Objects.png", "Design_BG");
         resources.addTexture("Sprite_Bubble_Small.png", "Bubble");
         resources.addTexture("Color_Target.png", "Color_Target");
@@ -72,7 +80,7 @@ static ResourceGroup& getResources()
         resources.addTexture("Eliminate_Vert.png", "Eliminate_Vert");
         resources.addTextureWithMaps("gems/mine.png", "BombS");
         resources.addTexture("Small_Bomb.png", "Small_Bomb");
-
+        resources.addTexture("Sprite_Heart.png", "Heart");
 
         resources.addTexture("Square.png", "Selector");
         resources.addTextureWithMaps("gems/Sprite_YellowItem.png", "Yellow");
@@ -177,24 +185,31 @@ void GemManager::loadGUI()
     Sprite* pBombPowerup = new Sprite("Bomb_Powerup", "Small_Bomb", Vector2D(0, 0), Vector2D(0.4f), 0.0f, false);
     GUIUtils::setGUIBotLeft(pBombPowerup, boosterPositions[0] + posOffset);
     GameObjectManager::getInstance()->addObject(pBombPowerup);
-    StoreManager::getInstance()->addStoreItem("Bomb_Powerup", 50, "Small_Bomb");
 
     Sprite* pVertPowerup = new Sprite("Vert_Powerup", "Eliminate_Vert", Vector2D(0, 0), Vector2D(0.4f), 0.0f, false);
     GUIUtils::setGUIBotLeft(pVertPowerup, boosterPositions[1] + posOffset);
     GameObjectManager::getInstance()->addObject(pVertPowerup);
-    StoreManager::getInstance()->addStoreItem("Vert_Powerup", 50, "Eliminate_Vert");
-
 
     Sprite* pHoriPowerup = new Sprite("Hori_Powerup", "Eliminate_Hori", Vector2D(0, 0), Vector2D(0.4f), 0.0f, false);
     GUIUtils::setGUIBotLeft(pHoriPowerup, boosterPositions[2] + posOffset);
     GameObjectManager::getInstance()->addObject(pHoriPowerup);
-    StoreManager::getInstance()->addStoreItem("Hori_Powerup", 50, "Eliminate_Hori");
 
     Sprite* pColorPowerup = new Sprite("Color_Powerup", "Color_Target", Vector2D(0, 0), Vector2D(0.35f), 0.0f, false);
     GUIUtils::setGUIBotLeft(pColorPowerup, boosterPositions[3] + posOffset);
     GameObjectManager::getInstance()->addObject(pColorPowerup);
-    StoreManager::getInstance()->addStoreItem("Color_Powerup", 50, "Color_Target");
 
+    // booster count badges, over the red circle of each slot
+    const std::string powerups[]{ "Bomb_Powerup", "Vert_Powerup", "Hori_Powerup", "Color_Powerup" };
+    const Vector2D badgeOffset(40, 35);
+    for (int i = 0; i < 4; i++)
+    {
+        Text* pCount = new Text(powerups[i] + "_Count", "CurseCasual.ttf", 25);
+        pCount->setMessage(std::to_string(StoreManager::getInstance()->getItemCount(powerups[i])));
+        pCount->setColor(colorWhite);
+        pCount->setIsScreenObject(true);
+        GUIUtils::setGUIBotLeft(pCount, boosterPositions[i] + badgeOffset);
+        GameObjectManager::getInstance()->addObject(pCount);
+    }
 
     GUIButton* pSettings = new GUIButton("Settings", "Settings");
     GUIUtils::setGUIBotRight(pSettings, Vector2D(-40, -90));
@@ -217,9 +232,23 @@ void GemManager::loadGUI()
     GUIUtils::setGUITopCenter(pUIAvatarFrame, Vector2D(0, 120));
     GameObjectManager::getInstance()->addObject(pUIAvatarFrame);
 
-    Sprite* pUIMermaid = new Sprite("UI_Mermaid", "UI_Mermaid", Vector2D(0.0f), Vector2D(0.5f), 0.0f, false);
-    GUIUtils::setGUITopCenter(pUIMermaid, Vector2D(0, 120));
+    Rig* pUIMermaid = new Rig("UI_Mermaid", "Mermaid", Vector2D(0.0f), Vector2D(0.56f), 0.0f);
+    GUIUtils::setGUITopCenter(pUIMermaid, Vector2D(0, 228));
     GameObjectManager::getInstance()->addObject(pUIMermaid);
+    pUIMermaid->getRigAnimator()->play("idle", AnimationType::LOOP);
+    pUIMermaid->getRigRenderer()->setSlotVisible("tail_front", false);   // only the head and the torso fit the circle
+
+    // the circle of the avatar frame cuts the rig: its centre is at y 120 (the frame), the rig's origin at y 228; the opening is about 190 wide
+    pUIMermaid->getRigRenderer()->setCircleMask("Circle_Mask", Vector2D(0.0f, -108.0f), 188.0f);
+
+    // the same lights as the title screen
+    RigLighting lighting;
+    std::string strLightingError;
+    if (!RigLighting::load("rigs/mermaid/mermaid.lighting.json", lighting, &strLightingError))
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "[GemManager] %s", strLightingError.c_str());
+    }
+    pUIMermaid->getRigRenderer()->setLighting(lighting);
 
     Sprite* pUIGemsPanel = new Sprite("Gems_Panel", "UI_Panel", Vector2D(0.0f), Vector2D(1.2f), 0.0f, false);
     GUIUtils::setGUITopLeft(pUIGemsPanel, Vector2D(100, 80));
@@ -238,6 +267,9 @@ void GemManager::loadGUI()
 // user selected a gem; handle selection, swapping, checking, and chain reactions
 void GemManager::setSelected(Gem* pGem)
 {
+    // no gem input while the shop is open
+    if (StoreManager::getInstance()->isShopOpen()) return;
+
     if (this->bAnimating || (int)pGem->getType() > (int)GemType::BOMB) return;
 
     if (this->pSelected[0] == NULL)
@@ -324,6 +356,13 @@ bool GemManager::checkMatches()
 {
     bool bMatched = false;
     std::unordered_map<std::string, void*> mapParameter;
+    std::vector<Gem*> vecMatched;   // every gem of every run, a gem that is in two runs is listed twice
+
+    auto matchGem = [&](Gem* pGem)
+        {
+            this->markForRemoval(pGem);
+            vecMatched.push_back(pGem);
+        };
 
     // horizontal scan
     for (int r = 0; r < (int)this->nHeight; ++r)
@@ -354,24 +393,16 @@ bool GemManager::checkMatches()
                 if (count == 3)
                 {
                     // mark the three in the run (current and previous two)
-                    this->markForRemoval(this->data[r][c].gem);
-                    this->markForRemoval(this->data[r][c - 1].gem);
-                    this->markForRemoval(this->data[r][c - 2].gem);
+                    matchGem(this->data[r][c].gem);
+                    matchGem(this->data[r][c - 1].gem);
+                    matchGem(this->data[r][c - 2].gem);
 
                     bMatched = true;
-                    mapParameter["GemType"] = static_cast<void*>(&currentType);
-                    mapParameter["RemovedNumber"] = static_cast<void*>(&count);
-                    EventBroadcaster::getInstance()->broadcast(EventKey::COLOR_MATCH, mapParameter);
-
                 }
                 else if (count > 3)
                 {
                     // longer run; add current one
-                    this->markForRemoval(this->data[r][c].gem);
-                    mapParameter["GemType"] = static_cast<void*>(&currentType);
-                    mapParameter["RemovedNumber"] = static_cast<void*>(&count);
-                    std::cout << count << std::endl;
-                    EventBroadcaster::getInstance()->broadcast(EventKey::COLOR_MATCH, mapParameter);
+                    matchGem(this->data[r][c].gem);
                 }
             }
             else
@@ -413,26 +444,17 @@ bool GemManager::checkMatches()
                 ++count;
                 if (count == 3)
                 {
-                    this->markForRemoval(this->data[r][c].gem);
-                    this->markForRemoval(this->data[r - 1][c].gem);
-                    this->markForRemoval(this->data[r - 2][c].gem);
+                    // mark the three in the run (current and previous two)
+                    matchGem(this->data[r][c].gem);
+                    matchGem(this->data[r - 1][c].gem);
+                    matchGem(this->data[r - 2][c].gem);
 
-                    //this->data[r][c].gem = NULL;
-                    //this->data[r - 1][c].gem = NULL;
-                    //this->data[r - 2][c].gem = NULL;
                     bMatched = true;
-                    mapParameter["GemType"] = static_cast<void*>(&currentType);
-                    mapParameter["RemovedNumber"] = static_cast<void*>(&count);
-                    EventBroadcaster::getInstance()->broadcast(EventKey::COLOR_MATCH, mapParameter);
                 }
                 else if (count > 3)
                 {
-                    this->markForRemoval(this->data[r][c].gem);
-                    //this->data[r][c].gem = NULL;
-                    mapParameter["GemType"] = static_cast<void*>(&currentType);
-                    mapParameter["RemovedNumber"] = static_cast<void*>(&count);
-                    std::cout << count << std::endl;
-                    EventBroadcaster::getInstance()->broadcast(EventKey::COLOR_MATCH, mapParameter);
+                    // longer run; add current one
+                    matchGem(this->data[r][c].gem);
                 }
             }
             else
@@ -441,6 +463,24 @@ bool GemManager::checkMatches()
                 count = 1;
             }
         }
+    }
+
+    // one event per colour with the number of different gems matched, so a run of 5 counts as 5
+    std::unordered_set<Gem*> setCounted;
+    std::unordered_map<GemType, int> mapCount;
+    for (Gem* pGem : vecMatched)
+    {
+        if ((int)pGem->getType() > (int)GemType::PURPLE) continue;
+        if (setCounted.insert(pGem).second) ++mapCount[pGem->getType()];
+    }
+
+    for (auto& entry : mapCount)
+    {
+        GemType EType = entry.first;
+        int nRemoved = entry.second;
+        mapParameter["GemType"] = static_cast<void*>(&EType);
+        mapParameter["RemovedNumber"] = static_cast<void*>(&nRemoved);
+        EventBroadcaster::getInstance()->broadcast(EventKey::COLOR_MATCH, mapParameter);
     }
 
     std::cout << "Checked for matches." << "\n";

@@ -1,5 +1,6 @@
 #include "EventBroadcaster.h"
 #include "iostream"
+#include <algorithm>
 
 void EventBroadcaster::registerListener(EventListener* pListener) {
     EventKey EKey = pListener->getKey();
@@ -7,15 +8,20 @@ void EventBroadcaster::registerListener(EventListener* pListener) {
     this->vecListener.push_back(pListener);
 }
 
-void EventBroadcaster::unregisterListener(EventListener* pListener) {
+void EventBroadcaster::unregisterListener(EventListener* pListener)
+{
     EventKey EKey = pListener->getKey();
-    std::vector<EventListener*> vecListener = this->mapListener[EKey];
-    int nIndex = this->findListener(pListener, vecListener);
-    this->mapListener[EKey].erase(this->mapListener[EKey].begin() + nIndex);
+    std::vector<EventListener*>& vecKeyListener = this->mapListener[EKey];
+    auto itKey = std::find(vecKeyListener.begin(), vecKeyListener.end(), pListener);
+    if (itKey != vecKeyListener.end())
+    {
+        vecKeyListener.erase(itKey);
+    }
 
-    nIndex = this->findListener(pListener);
-    if(nIndex != -1) {
-        this->vecListener.erase(this->vecListener.begin() + nIndex);
+    auto itAll = std::find(this->vecListener.begin(), this->vecListener.end(), pListener);
+    if (itAll != this->vecListener.end())
+    {
+        this->vecListener.erase(itAll);
     }
 }
 
@@ -65,7 +71,7 @@ void EventBroadcaster::disableListener(std::string strName)
     {
         if (pListener->getListenerOwnerName() == strName)
         {
-            pListener->setListenerEnabled(true);
+            pListener->setListenerEnabled(false);
         }
     }
 }

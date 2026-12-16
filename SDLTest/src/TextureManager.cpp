@@ -35,35 +35,6 @@ bool TextureManager::acquireFrames(const std::string& strKey, const std::vector<
     return this->loadFrames(strKey, vecPath[0], vecPath);
 }
 
-// loadFromFolder: O(F) where F = number of files processed. Finding the frames costs
-// file-name probes (see collectFrames); the decode cost is paid once for the
-// whole folder by the TextureResource.
-bool TextureManager::loadFromFolder(std::string strPath, std::string strName)
-{
-    ASSET_TIMER_OUTER("folder", strPath);
-    SDL_Log("[TextureManager] Loading from folder: %s", strPath.c_str());
-
-    // Remove trailing slash if present
-    while (!strPath.empty() && strPath.back() == '/')
-    {
-        strPath.pop_back();
-    }
-
-    // NOTE: Do NOT prepend "Assets/" here. AssetPath owns that rule (desktop adds
-    // the prefix, Android uses the path as-is), so adding it here would double it.
-    std::vector<std::string> vecFrame;
-    this->collectFrames(strPath, vecFrame);
-
-    if (vecFrame.empty())
-    {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "[TextureManager] Could not load any files from: %s", strPath.c_str());
-        return false;
-    }
-
-    return this->loadFrames(strName, strPath, vecFrame);
-}
-
 // reloadAfterDeviceReset: O(T x F) decodes and uploads for T textures with F frames. A hitch, but a
 // device reset is rare and nothing can be drawn without the textures anyway.
 bool TextureManager::reloadAfterDeviceReset()
@@ -152,7 +123,7 @@ void TextureManager::collectRetired()
     if (this->vecRetired.empty()) this->mapRemap.clear();
 }
 
-// acquireFramesAsync / loadFromFolderAsync: the background versions of the two above
+// acquireFramesAsync: the background version of acquireFrames
 bool TextureManager::acquireFramesAsync(const std::string& strKey, const std::vector<std::string>& vecPath, int nPriority, LoadCallback onFinished)
 {
     if (vecPath.empty())
@@ -161,101 +132,6 @@ bool TextureManager::acquireFramesAsync(const std::string& strKey, const std::ve
         return false;
     }
     return this->loadFramesAsync(strKey, vecPath[0], vecPath, nPriority, onFinished);
-}
-
-// finding the frames is the file-name probing of collectFrames (main thread); the decoding is what moves to the worker
-bool TextureManager::loadFromFolderAsync(std::string strPath, const std::string& strName, int nPriority, LoadCallback onFinished)
-{
-    ASSERT_MAIN_THREAD();
-
-    while (!strPath.empty() && strPath.back() == '/')
-    {
-        strPath.pop_back();
-    }
-
-    std::vector<std::string> vecFrame;
-    this->collectFrames(strPath, vecFrame);
-
-    if (vecFrame.empty())
-    {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "[TextureManager] Could not load any files from: %s", strPath.c_str());
-        if (onFinished) onFinished(strName, JobResult::FAILED);
-        return false;
-    }
-
-    return this->loadFramesAsync(strName, strPath, vecFrame, nPriority, onFinished);
-}
-
-// collectFrames: finds the frame files of a folder, in play order. Nothing is
-// loaded here.
-void TextureManager::collectFrames(const std::string& strPath, std::vector<std::string>& vecFrameOut)
-{
-    // Method 1: pattern-based probing (explicit frame lists replace it in step 4.3)
-    if (vecFrameOut.empty())
-    {
-        SDL_Log("[TextureManager] Trying pattern-based loading for: %s", strPath.c_str());
-        ASSET_COUNT("folder-by-probing");
-
-        // Try common patterns
-        std::vector<std::string> patterns = {
-                "Set", "set", "Frame", "frame",
-                "SET", "FRAME",  // Uppercase variations
-                "img", "Img", "IMG",
-                "image", "Image", "IMAGE"
-        };
-
-        // Try up to 100 frames for each pattern
-        for (const auto& pattern : patterns)
-        {
-            for (int i = 0; i < 100; i++)
-            {
-                // AssetPath::exists also tries the ".png" spelling, so one probe covers both
-                std::string path = strPath + "/" + pattern + std::to_string(i) + ".PNG";
-
-                ASSET_COUNT("file-probe");
-                if (AssetPath::exists(path))
-                {
-                    vecFrameOut.push_back(path);
-                }
-                else
-                {
-                    // If we haven't found any files with this pattern after 10 attempts, break
-                    if (i > 10 && vecFrameOut.empty())
-                    {
-                        break;
-                    }
-                }
-            }
-
-            // If we found files with this pattern, don't try other patterns
-            if (!vecFrameOut.empty())
-            {
-                SDL_Log("[TextureManager] Found files using pattern: %s", pattern.c_str());
-                break;
-            }
-        }
-    }
-
-    // Method 2: Try files with parentheses (e.g., "frame (01).PNG")
-    if (vecFrameOut.empty())
-    {
-        SDL_Log("[TextureManager] Trying parenthesized pattern for: %s", strPath.c_str());
-        ASSET_COUNT("folder-by-probing-2");
-
-        for (int i = 0; i < 100; i++)
-        {
-            // Format with leading zeros
-            std::string number = (i < 10) ? "0" + std::to_string(i) : std::to_string(i);
-
-            std::string path1 = strPath + "/frame (" + number + ").PNG";
-            std::string path2 = strPath + "/Frame (" + number + ").PNG";
-
-            ASSET_COUNT("file-probe");
-            if (AssetPath::exists(path1)) vecFrameOut.push_back(path1);
-            else if (AssetPath::exists(path2)) vecFrameOut.push_back(path2);
-        }
-    }
 }
 
 // loadFrames: the one place a texture key is created or extended.

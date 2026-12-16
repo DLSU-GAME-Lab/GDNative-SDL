@@ -120,8 +120,6 @@ void Level_1_Scene::loadEmptyObjects()
 void Level_1_Scene::loadGUI()
 {
 	GemManager::loadGUI();
-	StoreManager::getInstance()->addStoreItem("Coins x100", 0, "BombS");
-	StoreManager::getInstance()->printStoreItems();
 	Tracker* pRedTracker = new Tracker("Red_Tracker", "SP_Gem_Red", GemType::RED, 8);
 	GameObjectManager::getInstance()->addObject(pRedTracker);
 	GUIUtils::setGUITopLeft(pRedTracker, Vector2D(110, 25));

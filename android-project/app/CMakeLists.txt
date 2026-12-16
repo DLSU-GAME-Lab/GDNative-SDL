@@ -31,12 +31,12 @@ if(ANDROID)
 
     # Point CMake to Ninja inside the SDK's cmake folder
     find_program(NINJA_EXECUTABLE ninja
-        HINTS "${ANDROID_SDK}/cmake/3.22.1/bin"
+            HINTS "${ANDROID_SDK}/cmake/3.22.1/bin"
     )
 
     if(NINJA_EXECUTABLE)
         set(CMAKE_MAKE_PROGRAM "${NINJA_EXECUTABLE}"
-            CACHE FILEPATH "Ninja executable" FORCE)
+                CACHE FILEPATH "Ninja executable" FORCE)
     else()
         message(FATAL_ERROR "Ninja not found in ${ANDROID_SDK}/cmake/3.22.1/bin. Please install via SDK Manager.")
     endif()
@@ -198,8 +198,8 @@ ExternalProject_Add(external_sdl3_image
 # Import SDL3_image as IMPORTED
 add_library(SDL3_image SHARED IMPORTED GLOBAL)
 set_target_properties(SDL3_image PROPERTIES
-    IMPORTED_LOCATION "${SDL3_IMAGE_INSTALL_DIR}/lib/libSDL3_image.so"
-    INTERFACE_INCLUDE_DIRECTORIES "${SDL3_IMAGE_INSTALL_DIR}/include"
+        IMPORTED_LOCATION "${SDL3_IMAGE_INSTALL_DIR}/lib/libSDL3_image.so"
+        INTERFACE_INCLUDE_DIRECTORIES "${SDL3_IMAGE_INSTALL_DIR}/include"
 )
 add_dependencies(SDL3_image external_sdl3_image)
 
@@ -211,10 +211,10 @@ add_dependencies(sdl3_image_wrapper external_sdl3_image)
 
 # ================= SDL_ttf ExternalProject ==================
 ExternalProject_Add(external_sdl_ttf
-    GIT_REPOSITORY https://github.com/libsdl-org/SDL_ttf.git
-    GIT_TAG release-3.2.2
-    PREFIX ${CMAKE_BINARY_DIR}/external/SDL_ttf
-    CMAKE_ARGS
+        GIT_REPOSITORY https://github.com/libsdl-org/SDL_ttf.git
+        GIT_TAG release-3.2.2
+        PREFIX ${CMAKE_BINARY_DIR}/external/SDL_ttf
+        CMAKE_ARGS
         -DCMAKE_INSTALL_PREFIX=${SDL_TTF_INSTALL_DIR}
         -DSDLTTF_SAMPLES=OFF
         -DSDLTTF_TESTS=OFF
@@ -229,10 +229,10 @@ ExternalProject_Add(external_sdl_ttf
         -DSDL3_DIR=${SDL3_INSTALL_DIR}/lib/cmake/SDL3
         -DCMAKE_PREFIX_PATH=${SDL3_INSTALL_DIR}
         -DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}
-    UPDATE_COMMAND ""
-    BUILD_BYPRODUCTS ${SDL_TTF_INSTALL_DIR}/lib/libSDL3_ttf.so
-    DEPENDS external_sdl3
-    CMAKE_CACHE_ARGS
+        UPDATE_COMMAND ""
+        BUILD_BYPRODUCTS ${SDL_TTF_INSTALL_DIR}/lib/libSDL3_ttf.so
+        DEPENDS external_sdl3
+        CMAKE_CACHE_ARGS
         -DCMAKE_TOOLCHAIN_FILE:PATH=${CMAKE_TOOLCHAIN_FILE}
         -DANDROID_PLATFORM:STRING=${ANDROID_PLATFORM}
         -DANDROID_ABI:STRING=${ANDROID_ABI}
@@ -241,8 +241,8 @@ ExternalProject_Add(external_sdl_ttf
 # Import SDL3_ttf as IMPORTED
 add_library(SDL3_ttf SHARED IMPORTED GLOBAL)
 set_target_properties(SDL3_ttf PROPERTIES
-    IMPORTED_LOCATION "${SDL_TTF_INSTALL_DIR}/lib/libSDL3_ttf.so"
-    INTERFACE_INCLUDE_DIRECTORIES "${SDL_TTF_INSTALL_DIR}/include"
+        IMPORTED_LOCATION "${SDL_TTF_INSTALL_DIR}/lib/libSDL3_ttf.so"
+        INTERFACE_INCLUDE_DIRECTORIES "${SDL_TTF_INSTALL_DIR}/include"
 )
 add_dependencies(SDL3_ttf external_sdl_ttf)
 
@@ -297,8 +297,8 @@ ExternalProject_Add(external_sdl3_mixer
 # Import SDL3_mixer as IMPORTED
 add_library(SDL3_mixer SHARED IMPORTED GLOBAL)
 set_target_properties(SDL3_mixer PROPERTIES
-    IMPORTED_LOCATION "${SDL3_MIXER_INSTALL_DIR}/lib/libSDL3_mixer.so"
-    INTERFACE_INCLUDE_DIRECTORIES "${SDL3_MIXER_INSTALL_DIR}/include"
+        IMPORTED_LOCATION "${SDL3_MIXER_INSTALL_DIR}/lib/libSDL3_mixer.so"
+        INTERFACE_INCLUDE_DIRECTORIES "${SDL3_MIXER_INSTALL_DIR}/include"
 )
 add_dependencies(SDL3_mixer external_sdl3_mixer)
 
@@ -310,16 +310,16 @@ add_dependencies(sdl3_mixer_wrapper external_sdl3_mixer)
 
 # ================= ImGui ==================
 FetchContent_Declare(imgui
-    GIT_REPOSITORY https://github.com/ocornut/imgui.git
-    GIT_TAG v1.92.3
+        GIT_REPOSITORY https://github.com/ocornut/imgui.git
+        GIT_TAG v1.92.3
 )
 FetchContent_MakeAvailable(imgui)
 
 # ImGui headers + backends
 add_library(imgui_headers INTERFACE)
 target_include_directories(imgui_headers INTERFACE
-    "${imgui_SOURCE_DIR}"
-    "${imgui_SOURCE_DIR}/backends"
+        "${imgui_SOURCE_DIR}"
+        "${imgui_SOURCE_DIR}/backends"
 )
 
 # ================= spdlog =================
@@ -337,32 +337,47 @@ target_include_directories(spdlog_headers INTERFACE
         ${spdlog_SOURCE_DIR}/include
 )
 
+# ================= nlohmann_json =================
+FetchContent_Declare(nlohmann_json
+        GIT_REPOSITORY https://github.com/nlohmann/json.git
+        GIT_TAG v3.11.3
+        GIT_SHALLOW TRUE
+        GIT_PROGRESS TRUE
+)
+set(JSON_BuildTests OFF CACHE INTERNAL "")
+FetchContent_MakeAvailable(nlohmann_json)
+
+add_library(nlohmann_json_headers INTERFACE)
+target_include_directories(nlohmann_json_headers INTERFACE
+        ${nlohmann_json_SOURCE_DIR}/include
+)
+
 # ------------------- single external_prebuild target -------------------
 add_custom_target(external_prebuild
-    COMMENT "Build external SDL projects and copy .so files to Gradle merged_jni_libs"
-    DEPENDS external_sdl3 external_sdl3_image external_sdl_ttf external_sdl3_mixer
+        COMMENT "Build external SDL projects and copy .so files to Gradle merged_jni_libs"
+        DEPENDS external_sdl3 external_sdl3_image external_sdl_ttf external_sdl3_mixer
 )
 
 # ensure merged jni out exists before copying
 add_custom_command(TARGET external_prebuild PRE_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${MERGED_JNI_OUT}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${MERGED_JNI_OUT}
 )
 
 # copy .so files after external projects finished
 add_custom_command(TARGET external_prebuild POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${SDL3_INSTALL_DIR}/lib/libSDL3.so"
         "${MERGED_JNI_OUT}/libSDL3.so"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${SDL3_IMAGE_INSTALL_DIR}/lib/libSDL3_image.so"
         "${MERGED_JNI_OUT}/libSDL3_image.so"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${SDL_TTF_INSTALL_DIR}/lib/libSDL3_ttf.so"
         "${MERGED_JNI_OUT}/libSDL3_ttf.so"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${SDL3_MIXER_INSTALL_DIR}/lib/libSDL3_mixer.so"
         "${MERGED_JNI_OUT}/libSDL3_mixer.so"
-    COMMENT "Copied SDL .so files to ${MERGED_JNI_OUT}"
+        COMMENT "Copied SDL .so files to ${MERGED_JNI_OUT}"
 )
 
 # ================= Add JNI folder ==================

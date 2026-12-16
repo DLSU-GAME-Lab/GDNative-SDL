@@ -63,6 +63,7 @@ target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE
 		SDL3_mixer
 		imgui_headers
 		spdlog_headers
+		nlohmann_json_headers
 		${android}
 		${log}
 		${GLESv3-lib}

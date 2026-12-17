@@ -9,28 +9,34 @@
 // ---------------------------------------------------------------------------
 // GameObjectManager
 // Owns and iterates over all AGameObject instances for input, update, draw.
-// Deletion is deferred to cleanUpDeletedObjects() to avoid iterator
-// invalidation during traversal.
+// Objects can be added, deleted and moved to the end of the list while a
+// traversal is running: additions are picked up by index, deletions and moves
+// wait until the traversal is over (update() empties the queues when it is done).
 // ---------------------------------------------------------------------------
 class GameObjectManager
 {
 public:
     // --- Per-frame lifecycle ---------------------------------------------------
     void processInput(SDL_Event* pEvent);
+
+    // Advances every enabled object, then flushes the deferred queues.
     void update(float fDeltaTime);
     void draw(SDL_Renderer* pRenderer);
 
-    // Flush the deferred-deletion queue. Call once per frame after update/draw.
+    // Frees the objects scheduled by deleteObject() and applies the pending
+    // sortObjectToEnd() moves. update() already calls it, calling it again is
+    // harmless. Does nothing while a traversal is running.
     void cleanUpDeletedObjects();
 
     // --- Object management ----------------------------------------------------
 
     // Takes ownership of pGameObject; calls pGameObject->initialize().
-    // Asserts that pGameObject is non-null.
+    // Asserts that pGameObject is non-null. Safe to call during traversal.
     void addObject(AGameObject* pGameObject);
 
     // Schedules pGameObject for deletion at the next cleanUpDeletedObjects().
-    // Safe to call during traversal. No-op if already scheduled.
+    // The object is disabled at once, so it no longer updates, draws or receives
+    // input. Safe to call during traversal. No-op if already scheduled.
     void deleteObject(AGameObject* pGameObject);
 
     void deleteObjectByName(const std::string& strName);
@@ -38,6 +44,10 @@ public:
     // Immediately frees all objects and clears internal containers.
     // Do NOT call during a processInput / update / draw traversal.
     void deleteAllObjects();
+
+    // Moves pGameObject behind every other object, so it is drawn last.
+    // During a traversal the move waits until the traversal is over.
+    void sortObjectToEnd(AGameObject* pGameObject);
 
     // --- Queries --------------------------------------------------------------
 
@@ -47,7 +57,7 @@ public:
     // Renames an existing object; no-op (with error log) if strName not found.
     void setObjectName(const std::string& strName, const std::string& strNewName);
 
-    // O(1) — callers that iterate will pay O(G).
+    // O(1), callers that iterate will pay O(G).
     std::vector<AGameObject*>& getAllObjects();
 
     /* * * * * * * * * * * * * * * * * * * * *
@@ -61,7 +71,7 @@ public:
 private:
     static GameObjectManager* P_SHARED_INSTANCE;
 
-    GameObjectManager() = default;
+    GameObjectManager();
     ~GameObjectManager();
 
     // Non-copyable, non-movable.
@@ -72,7 +82,12 @@ private:
     /* * * * * * * * * * * * * * * * * * * * */
 
 private:
+    void moveToEnd(AGameObject* pGameObject);
+
+private:
     std::unordered_map<std::string, AGameObject*> mapGameObject;
     std::vector<AGameObject*>                     vecGameObject;
     std::vector<AGameObject*>                     vecPendingDeletion;
+    std::vector<AGameObject*>                     vecPendingToEnd;
+    int                                           nTraversalDepth;   // loops over vecGameObject that are running
 };

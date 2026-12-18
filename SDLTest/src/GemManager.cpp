@@ -1,11 +1,14 @@
 #include "GemManager.h"
+#include "MatchFinder.h"
+#include "BubblePop.h"
+#include "BoardFiller.h"
+#include "BoardEffects.h"
 #include "EmptyObject.h"
 #include "GameObjectManager.h"
 #include "TextureManager.h"
 #include <ctime>
 #include <cstdlib>
 #include <algorithm>
-#include <unordered_set>
 
 #include "EventBroadcaster.h"
 #include "AudioManager.h"
@@ -15,6 +18,7 @@
 #include "Settings.h"
 #include "StoreManager.h"
 #include "Sprite.h"
+#include "Text.h"
 #include "Rig.h"
 #include "RigAnimator.h"
 #include "RigRenderer.h"
@@ -27,25 +31,33 @@
 #include "Background.h"
 
 #include "GUIToggle.h"
-#include "Text.h"
 
-void GemManager::onAttach()
-{
-    for (Uint8 r = 0; r < this->nHeight; r++)
-    {
-        std::vector<GemData> col;
-        for (Uint8 c = 0; c < this->nWidth; c++)
-        {
-            col.push_back({ r, c, NULL, false });
-        }
+// how long the match animation holds the board before the gems fall (milliseconds)
+static const Uint64 MATCH_DELAY_MS = 450;
 
-        this->data.push_back(col);
-    }
-}
+// the match animation uses 5 bubbles per removed gem (one big, four small), the pool covers up to 48 gems in one go
+static const int BUBBLES_PER_GEM = 5;
+static const int BUBBLE_POOL_SIZE = BUBBLES_PER_GEM * 48;
 
 void GemManager::perform()
 {
+    // the removed gems are showing bubbles; when the animation is over the gems above fall and the gaps fill
+    if (this->EState == BoardState::MATCHING)
+    {
+        if (SDL_GetTicks() - this->nMatchStarted >= MATCH_DELAY_MS)
+            this->refillBoard();
+        return;
+    }
 
+    if (this->setAnimating.empty()) return;
+
+    // safety net: a tween that never reports back would leave the board locked for good
+    if (SDL_GetTicks() - this->nTweenStarted > 5000)
+    {
+        std::cout << "[GemManager] Animations did not finish, moving on.\n";
+        this->setAnimating.clear();
+        this->onAllAnimationsFinished();
+    }
 }
 
 // What the three level scenes have in common, declared once. It is a shared group:
@@ -81,6 +93,7 @@ static ResourceGroup& getResources()
         resources.addTextureWithMaps("gems/mine.png", "BombS");
         resources.addTexture("Small_Bomb.png", "Small_Bomb");
         resources.addTexture("Sprite_Heart.png", "Heart");
+
 
         resources.addTexture("Square.png", "Selector");
         resources.addTextureWithMaps("gems/Sprite_YellowItem.png", "Yellow");
@@ -190,6 +203,7 @@ void GemManager::loadGUI()
     GUIUtils::setGUIBotLeft(pVertPowerup, boosterPositions[1] + posOffset);
     GameObjectManager::getInstance()->addObject(pVertPowerup);
 
+
     Sprite* pHoriPowerup = new Sprite("Hori_Powerup", "Eliminate_Hori", Vector2D(0, 0), Vector2D(0.4f), 0.0f, false);
     GUIUtils::setGUIBotLeft(pHoriPowerup, boosterPositions[2] + posOffset);
     GameObjectManager::getInstance()->addObject(pHoriPowerup);
@@ -197,6 +211,7 @@ void GemManager::loadGUI()
     Sprite* pColorPowerup = new Sprite("Color_Powerup", "Color_Target", Vector2D(0, 0), Vector2D(0.35f), 0.0f, false);
     GUIUtils::setGUIBotLeft(pColorPowerup, boosterPositions[3] + posOffset);
     GameObjectManager::getInstance()->addObject(pColorPowerup);
+
 
     // booster count badges, over the red circle of each slot
     const std::string powerups[]{ "Bomb_Powerup", "Vert_Powerup", "Hori_Powerup", "Color_Powerup" };
@@ -269,13 +284,12 @@ void GemManager::setSelected(Gem* pGem)
 {
     // no gem input while the shop is open
     if (StoreManager::getInstance()->isShopOpen()) return;
-
-    if (this->bAnimating || (int)pGem->getType() > (int)GemType::BOMB) return;
+    if (this->EState != BoardState::IDLE || !this->setAnimating.empty() || (int)pGem->getType() > (int)GemType::BOMB) return;
 
     if (this->pSelected[0] == NULL)
     {
         // first selection
-        this->pSelected[0] = this->getDataFromGem(pGem);
+        this->pSelected[0] = this->board.getDataFromGem(pGem);
         this->pSelector->setEnabled(true);
         this->pSelector->setLocalPos(pGem->getPos());
         return;
@@ -284,7 +298,7 @@ void GemManager::setSelected(Gem* pGem)
     // second selection: avoid double-selecting same gem
     if (this->pSelected[1] == NULL && this->pSelected[0]->gem != pGem)
     {
-        this->pSelected[1] = this->getDataFromGem(pGem);
+        this->pSelected[1] = this->board.getDataFromGem(pGem);
         if (this->pSelected == NULL) return;
 
         std::cout << "selected 0: " << this->pSelected[0]->gem->getName() <<
@@ -293,13 +307,12 @@ void GemManager::setSelected(Gem* pGem)
         // ensure they are adjacent (distance check)
         Vector2D pos0 = getGemDataPosition(*this->pSelected[0]);
         Vector2D pos1 = getGemDataPosition(*this->pSelected[1]);
-        if ((pos0 - pos1).SqrMagnitude() <= this->fGemSize * this->fGemSize)
+        if ((pos0 - pos1).SqrMagnitude() <= this->board.getCellSize() * this->board.getCellSize())
         {
             // perform swap (swap obj pointers and update positions)
-            this->pSelected[0]->gem->setActive(true);
             this->moveGems();
             this->printGridData();
-            this->bAnimating = true;
+            this->EState = BoardState::SWAPPING;
         }
         else
         {
@@ -347,134 +360,22 @@ void GemManager::setTween(GemData gemData, Vector2D startOffset, bool bounce)
     else tweenPos = tweenPos.via(tweeny::easing::quadraticInOut);
     pTween->setTweenPos(tweenPos);
 
+    this->setAnimating.insert(gemData.gem);
+    this->nTweenStarted = SDL_GetTicks();
     pTween->play();
 }
 
-// detect and remove matches horizontally and vertically
-// - when a match is found this function nulls cell->obj and schedules deletion of game objects
+// marks the gems of every run of 3 or more for removal and tells the trackers
 bool GemManager::checkMatches()
 {
-    bool bMatched = false;
-    std::unordered_map<std::string, void*> mapParameter;
-    std::vector<Gem*> vecMatched;   // every gem of every run, a gem that is in two runs is listed twice
+    MatchResult match = MatchFinder::findMatches(this->board);
 
-    auto matchGem = [&](Gem* pGem)
-        {
-            this->markForRemoval(pGem);
-            vecMatched.push_back(pGem);
-        };
-
-    // horizontal scan
-    for (int r = 0; r < (int)this->nHeight; ++r)
-    {
-        GemType runType = GemType::WHITE;
-        int count = 0;
-
-        for (int c = 0; c < (int)this->nWidth; ++c)
-        {
-            if (this->data[r][c].blocked || this->data[r][c].gem == NULL)
-            {
-                // gap or blocker; reset current run
-                runType = GemType::WHITE;
-                count = 0;
-                continue;
-            }
-
-            GemType currentType = this->data[r][c].gem->getType();
-
-            if (count == 0)
-            {
-                runType = currentType;
-                count = 1;
-            }
-            else if (currentType == runType)
-            {
-                ++count;
-                if (count == 3)
-                {
-                    // mark the three in the run (current and previous two)
-                    matchGem(this->data[r][c].gem);
-                    matchGem(this->data[r][c - 1].gem);
-                    matchGem(this->data[r][c - 2].gem);
-
-                    bMatched = true;
-                }
-                else if (count > 3)
-                {
-                    // longer run; add current one
-                    matchGem(this->data[r][c].gem);
-                }
-            }
-            else
-            {
-                // different gem type; start a new run
-                runType = currentType;
-                count = 1;
-            }
-        }
-    }
-
-    // vertical scan
-    for (int c = 0; c < (int)this->nWidth; ++c)
-    {
-        GemType runType = GemType::WHITE;
-        int count = 0;
-
-        for (int r = 0; r < (int)this->nHeight; ++r)
-        {
-            if (this->data[r][c].blocked ||
-                this->data[r][c].gem == NULL ||
-                (int)this->data[r][c].gem->getType() > (int)GemType::PURPLE)
-            {
-                // reset on gap or blocked cell
-                runType = GemType::WHITE;
-                count = 0;
-                continue;
-            }
-
-            GemType currentType = this->data[r][c].gem->getType();
-
-            if (count == 0)
-            {
-                runType = currentType;
-                count = 1;
-            }
-            else if (currentType == runType)
-            {
-                ++count;
-                if (count == 3)
-                {
-                    // mark the three in the run (current and previous two)
-                    matchGem(this->data[r][c].gem);
-                    matchGem(this->data[r - 1][c].gem);
-                    matchGem(this->data[r - 2][c].gem);
-
-                    bMatched = true;
-                }
-                else if (count > 3)
-                {
-                    // longer run; add current one
-                    matchGem(this->data[r][c].gem);
-                }
-            }
-            else
-            {
-                runType = currentType;
-                count = 1;
-            }
-        }
-    }
+    for (Gem* pGem : match.gems)
+        this->markForRemoval(pGem);
 
     // one event per colour with the number of different gems matched, so a run of 5 counts as 5
-    std::unordered_set<Gem*> setCounted;
-    std::unordered_map<GemType, int> mapCount;
-    for (Gem* pGem : vecMatched)
-    {
-        if ((int)pGem->getType() > (int)GemType::PURPLE) continue;
-        if (setCounted.insert(pGem).second) ++mapCount[pGem->getType()];
-    }
-
-    for (auto& entry : mapCount)
+    std::unordered_map<std::string, void*> mapParameter;
+    for (auto& entry : match.mapCount)
     {
         GemType EType = entry.first;
         int nRemoved = entry.second;
@@ -484,25 +385,19 @@ bool GemManager::checkMatches()
     }
 
     std::cout << "Checked for matches." << "\n";
-    return bMatched;
+    return !match.gems.empty();
 }
 
 bool GemManager::checkBombs()
 {
-    std::vector<Gem*> adjGems;
     for (int i = 0; i < 2; i++)
     {
         if (pSelected[i]->gem->getType() == GemType::BOMB)
         {
-            this->markForRemoval(pSelected[i]->gem);
-            adjGems = this->getAdjacentGems(*pSelected[i]);
-            for (auto pGem : adjGems)
-            {
-                if (pGem == NULL)
-                    continue;
-
+            // the bomb and the gems next to it
+            for (auto pGem : BoardEffects::getBlast(this->board, pSelected[i]->r, pSelected[i]->c))
                 this->markForRemoval(pGem);
-            }
+
             return true;
         }
     }
@@ -517,114 +412,28 @@ void GemManager::markForRemoval(Gem* pGem)
     this->toRemove.push_back(pGem);
 }
 
-// gravity: drop gems down but never through blocked cells
-void GemManager::cascadeDown()
-{
-
-    //// iterate top-to-bottom so gems fall into lowest available cells first
- //   for (int r = 0; r < this->data.size() - 1; r++)
- //   {
- //       for (int c = 0; c < this->data[r].size(); c++)
- //       {
- //           if (this->data[r][c].blocked ||
- //               this->data[r][c].gem == NULL ||
- //               (int)this->data[r][c].gem->getType() > (int)GemType::BOMB)
- //               continue;
-
- //           int indexBelow = r + 1;
- //           int cOffset = c;
-
- //           if (this->data[indexBelow][cOffset].blocked ||
- //               this->data[indexBelow][cOffset].gem != NULL)
- //           {
- //               bool leftBlocked = cOffset > 0 &&
- //                   (this->data[indexBelow][cOffset - 1].blocked ||
- //                   this->data[indexBelow][cOffset - 1].gem != NULL);
-
- //               bool rightBlocked = cOffset < this->data[r].size() - 1 &&
- //                   (this->data[indexBelow][cOffset + 1].blocked ||
- //                   this->data[indexBelow][cOffset + 1].gem != NULL);
-
- //               if (!leftBlocked && !rightBlocked)
- //               {
-    //				cOffset += bool(rand() % 2) ? -1 : 1;
- //               }
- //               else if (!leftBlocked) cOffset -= 1;
- //               else if (!rightBlocked) cOffset += 1;
- //               else continue; // both sides blocked; cannot move
- //           }
-
-    //		if (cOffset < 0 || cOffset >= this->data[r].size()) continue;
- //           // move object pointer up and update its world position
- //           this->data[indexBelow][cOffset].gem = this->data[r][c].gem;
- //           this->setTween(this->data[r][c], Vector2D(0.0f), true);
- //           this->data[r][c].gem = NULL;
- //       }
- //   }
-
-    // iterate bottom-to-top so we move lower empty cells first
-    for (int r = (int)this->data.size() - 1; r >= 0; --r)
-    {
-        for (int c = (int)this->data[r].size() - 1; c >= 0; --c)
-        {
-            if (this->data[r][c].blocked) continue;
-
-            if (this->data[r][c].gem == NULL)
-            {
-                int indexAbove = r - 1;
-                // search upwards for first available gem, stop if a blocked cell is encountered
-                while (indexAbove >= 0)
-                {
-                    if (this->data[indexAbove][c].blocked)
-                    {
-                        indexAbove = -1;
-                        break;
-                    }
-                    if (this->data[indexAbove][c].gem != NULL)
-                    {
-                        if ((int)this->data[indexAbove][c].gem->getType() >= (int)GemType::CRATE_0)
-                            indexAbove = -1;
-
-                        break;
-                    }
-                    --indexAbove;
-                }
-
-                if (indexAbove >= 0)
-                {
-                    // move object pointer down and update its world position
-                    this->data[r][c].gem = this->data[indexAbove][c].gem;
-                    this->data[r][c].gem->setGridPosition(r, c);
-                    this->setTween(this->data[r][c], Vector2D(0.0f), true);
-                    this->data[indexAbove][c].gem = NULL;
-                }
-            }
-        }
-    }
-}
-
 void GemManager::printGridData()
 {
     std::cout << "\n  ";
-    for (Uint8 c = 0; c < this->nWidth; c++) std::cout << "--- ";
+    for (Uint8 c = 0; c < this->board.getWidth(); c++) std::cout << "--- ";
     std::cout << "\n";
-    for (Uint8 r = 0; r < this->data.size(); r++)
+    for (Uint8 r = 0; r < this->board.getHeight(); r++)
     {
         std::cout << " |";
-        for (Uint8 c = 0; c < this->data[r].size(); c++)
+        for (Uint8 c = 0; c < this->board.getWidth(); c++)
         {
-            if (this->data[r][c].blocked)
+            if (this->board.isBlocked(r, c))
             {
                 std::cout << " * |";
                 continue;
             }
-            else if (this->data[r][c].gem == NULL)
+            else if (this->board.getGem(r, c) == NULL)
             {
                 std::cout << "   |";
                 continue;
             }
 
-            switch (this->data[r][c].gem->getType())
+            switch (this->board.getGem(r, c)->getType())
             {
             case GemType::WHITE:
                 std::cout << " W |";
@@ -659,219 +468,357 @@ void GemManager::printGridData()
             }
         }
         std::cout << "\n  ";
-        for (Uint8 c = 0; c < this->data[r].size(); c++) std::cout << "--- ";
+        for (Uint8 c = 0; c < this->board.getWidth(); c++) std::cout << "--- ";
         std::cout << "\n";
     }
 }
 
-std::vector<Gem*> GemManager::getAdjacentGems(const GemData gemData)
-{
-    std::vector<Gem*> adjGems;
-    std::vector<Gem*> adjVert = this->getAdjacentVerticalGems(gemData);
-    std::vector<Gem*> adjHori = this->getAdjacentHorizontalGems(gemData);
-
-    adjGems = adjVert;
-    adjGems.insert(adjGems.end(), adjHori.begin(), adjHori.end());
-
-    return adjGems;
-}
-
-std::vector<Gem*> GemManager::getAdjacentVerticalGems(const GemData gemData)
-{
-    std::vector<Gem*> adjGems;
-    const int r = gemData.r;
-    const int c = gemData.c;
-
-    if (c > 0)
-        adjGems.push_back(data[r][c - 1].gem);
-
-    if (c < data[r].size() - 1)
-        adjGems.push_back(data[r][c + 1].gem);
-
-    return adjGems;
-}
-
-std::vector<Gem*> GemManager::getAdjacentHorizontalGems(const GemData gemData)
-{
-    std::vector<Gem*> adjGems;
-    const int r = gemData.r;
-    const int c = gemData.c;
-
-    if (r > 0)
-        adjGems.push_back(data[r - 1][c].gem);
-
-    if (r < data.size() - 1)
-        adjGems.push_back(data[r + 1][c].gem);
-
-    return adjGems;
-}
-
-void GemManager::placeGem(GemType EType, Uint8 r, Uint8 c)
+// a new gem on the board, vecStartPos is where it appears
+Gem* GemManager::createGem(GemType EType, Uint8 r, Uint8 c, Vector2D vecStartPos)
 {
     Gem* pGem = new Gem("gem_" + std::to_string(this->nGemNum), EType);
     this->nGemNum++;
     pGem->setIsScreenObject(true);
-    this->data[r][c].gem = pGem;
+    this->board.setGem(r, c, pGem);
 
-    pGem->setPos(this->getGemDataPosition(this->data[0][c]));
+    pGem->setPos(vecStartPos);
     pGem->setScale(Vector2D(this->fGemScale));
     pGem->setGridPosition(r, c);
     GameObjectManager::getInstance()->addObject(pGem);
 
-    this->setTween(this->data[r][c], Vector2D(0.0f, -this->fGemSize), true);
+    return pGem;
 }
 
+// used by the levels for the gems that are there from the start, it drops in from above the top row
+void GemManager::placeGem(GemType EType, Uint8 r, Uint8 c)
+{
+    this->createGem(EType, r, c, this->getGemDataPosition(*this->board.getData(0, c)));
+    this->setTween(*this->board.getData(r, c), Vector2D(0.0f, -this->board.getCellSize()), true);
+}
+
+// how long the parts of a gem's path take, in milliseconds
+static const int FALL_MS = 500;            // a gem that only falls
+static const int SLIDE_MS_PER_CELL = 80;   // the parts before the last one of a longer path
+static const int LAST_FALL_MS = 350;       // the last part of a longer path
+
+// moves a gem along the cells of its path, a straight part is one motion and the last part bounces
+void GemManager::setPathTween(Gem* pGem, const std::vector<FillStep>& path)
+{
+    // only the cells where the direction changes matter
+    std::vector<FillStep> corners;
+    for (size_t i = 0; i < path.size(); i++)
+    {
+        bool bCorner = (i == 0 || i + 1 == path.size());
+        if (!bCorner)
+        {
+            bCorner = (path[i].r - path[i - 1].r != path[i + 1].r - path[i].r) ||
+                (path[i].c - path[i - 1].c != path[i + 1].c - path[i].c);
+        }
+
+        if (bCorner)
+            corners.push_back(path[i]);
+    }
+
+    Vector2D vecStart = pGem->getPos();
+    Tween2D tweenPos = Tween2D::from(vecStart.x, vecStart.y);
+    for (size_t i = 1; i < corners.size(); i++)
+    {
+        Vector2D vecPoint = this->board.getCellPosition(corners[i].r, corners[i].c, this->pOwner->getPos());
+        bool bLast = (i + 1 == corners.size());
+
+        int nMs = FALL_MS;
+        if (corners.size() > 2)
+        {
+            int nCells = std::max(std::abs(corners[i].r - corners[i - 1].r), std::abs(corners[i].c - corners[i - 1].c));
+            nMs = bLast ? LAST_FALL_MS : std::max(120, SLIDE_MS_PER_CELL * nCells);
+        }
+
+        tweenPos.to(vecPoint.x, vecPoint.y).during(nMs);
+        if (bLast) tweenPos.via(tweeny::easing::bounceOut);
+    }
+
+    TweenAnimator* pTween = pGem->getTweenAnimator();
+    pTween->setTweenPos(tweenPos);
+
+    this->setAnimating.insert(pGem);
+    this->nTweenStarted = SDL_GetTicks();
+    pTween->play();
+}
+
+// a gem type for a new gem, rerolled until it does not make three in a row with the gems left of it and above it
+GemType GemManager::pickSpawnType(int r, int c)
+{
+    GemType gemType = GemType::WHITE;
+    bool valid = false;
+
+    // keep rerolling until no 3-match on spawn
+    while (!valid)
+    {
+        int randChance = rand() % 40;
+        if ((this->bSpawnCratesAuto ||
+            this->bSpawnBombsAuto) &&
+            randChance < 2)
+        {
+            if (this->bSpawnBombsAuto &&
+                randChance == 0)
+                gemType = GemType::BOMB;
+            else if (this->bSpawnCratesAuto &&
+                randChance == 1)
+                gemType = GemType::CRATE_2;
+        }
+        else
+            gemType = GemType(rand() % 6);
+
+        valid = true;
+
+        // check horizontal left neighbors
+        if (c >= 2 &&
+            this->board.getGem(r, c - 1) != NULL &&
+            this->board.getGem(r, c - 2) != NULL)
+        {
+            GemType t1 = this->board.getGem(r, c - 1)->getType();
+            GemType t2 = this->board.getGem(r, c - 2)->getType();
+            if (t1 == gemType && t2 == gemType) valid = false;
+        }
+
+        // check vertical above neighbors
+        if (r >= 2 &&
+            this->board.getGem(r - 1, c) != NULL &&
+            this->board.getGem(r - 2, c) != NULL)
+        {
+            auto t1 = this->board.getGem(r - 1, c)->getType();
+            auto t2 = this->board.getGem(r - 2, c)->getType();
+            if (t1 == gemType && t2 == gemType)
+                valid = false;
+        }
+    }
+
+    return gemType;
+}
+
+// fills every gap: the gems above fall or slide in, new gems appear only where nothing can come from above
 void GemManager::spawnGems()
 {
-    for (int r = (int)this->data.size() - 1; r >= 0; --r)
+    FillPlan plan = BoardFiller::planFill(this->board);
+
+    // the gems that move leave their cells first, so a gem can take the cell another one is leaving
+    for (const FillMove& move : plan.moves)
     {
-        for (int c = 0; c < (int)this->data[r].size(); ++c)
+        if (move.gem != NULL)
+            this->board.setGem(move.path.front().r, move.path.front().c, NULL);
+    }
+
+    for (const FillMove& move : plan.moves)
+    {
+        if (move.gem == NULL) continue;
+
+        this->board.setGem(move.path.back().r, move.path.back().c, move.gem);
+        move.gem->setGridPosition(move.path.back().r, move.path.back().c);
+        this->setPathTween(move.gem, move.path);
+    }
+
+    // the new gems come last, bottom row first, once the layout is known
+    std::vector<const FillMove*> vecSpawns;
+    for (const FillMove& move : plan.moves)
+    {
+        if (move.gem == NULL)
+            vecSpawns.push_back(&move);
+    }
+
+    std::sort(vecSpawns.begin(), vecSpawns.end(), [](const FillMove* pA, const FillMove* pB)
         {
-            if (!this->data[r][c].blocked && this->data[r][c].gem == NULL)
-            {
-                GemType gemType = GemType::WHITE;
-                bool valid = false;
+            if (pA->path.back().r != pB->path.back().r) return pA->path.back().r > pB->path.back().r;
+            return pA->path.back().c < pB->path.back().c;
+        });
 
-                // keep rerolling until no 3-match on spawn
-                while (!valid)
-                {
-                    int randChance = rand() % 40;
-                    if ((this->bSpawnCratesAuto ||
-                        this->bSpawnBombsAuto) &&
-                        randChance < 2)
-                    {
-                        if (this->bSpawnBombsAuto &&
-                            randChance == 0)
-                            gemType = GemType::BOMB;
-                        else if (this->bSpawnCratesAuto &&
-                            randChance == 1)
-                            gemType = GemType::CRATE_2;
-                    }
-                    else
-                        gemType = GemType(rand() % 6);
+    for (const FillMove* pSpawn : vecSpawns)
+    {
+        int nRow = pSpawn->path.back().r;
+        int nCol = pSpawn->path.back().c;
+        Vector2D vecStart = this->board.getCellPosition(pSpawn->path.front().r, pSpawn->path.front().c, this->pOwner->getPos());
 
-                    valid = true;
-
-                    // check horizontal left neighbors
-                    if (c >= 2 &&
-                        this->data[r][c - 1].gem != NULL &&
-                        this->data[r][c - 2].gem != NULL)
-                    {
-                        GemType t1 = this->data[r][c - 1].gem->getType();
-                        GemType t2 = this->data[r][c - 2].gem->getType();
-                        if (t1 == gemType && t2 == gemType) valid = false;
-                    }
-
-                    // check vertical above neighbors
-                    if (r >= 2 &&
-                        this->data[r - 1][c].gem != NULL &&
-                        this->data[r - 2][c].gem != NULL)
-                    {
-                        auto t1 = this->data[r - 1][c].gem->getType();
-                        auto t2 = this->data[r - 2][c].gem->getType();
-                        if (t1 == gemType && t2 == gemType)
-                            valid = false;
-                    }
-                }
-
-                // safe to spawn gem now
-                this->placeGem(gemType, r, c);
-                //pause after each row
-            }
-        }
+        Gem* pGem = this->createGem(this->pickSpawnType(nRow, nCol), nRow, nCol, vecStart);
+        this->setPathTween(pGem, pSpawn->path);
     }
 }
 
-void GemManager::updateBoard()
+// a gem's tween ended; once the last one has, nothing is moving and the board can move on
+void GemManager::onGemAnimationFinished(Gem* pGem)
 {
-    const bool hasBombs = this->checkBombs();
+    this->setAnimating.erase(pGem);
+    if (this->setAnimating.empty())
+        this->onAllAnimationsFinished();
+}
+
+// nothing is moving any more, so the board can look at the result and decide what happens next
+void GemManager::onAllAnimationsFinished()
+{
+    switch (this->EState)
+    {
+    case BoardState::SWAPPING:
+        this->resolveSwap();
+        break;
+
+    case BoardState::SWAPPING_BACK:
+        this->EState = BoardState::IDLE;
+        break;
+
+    case BoardState::FILLING:
+        // the gems have landed; only now are the matches they made looked for
+        if (this->checkMatches()) this->clearMatches();
+        else this->finishMove();
+        break;
+
+    default:
+        break;
+    }
+}
+
+// the swap has finished: a move that makes a match or sets off a bomb is kept, any other is undone
+void GemManager::resolveSwap()
+{
+    this->bBombMove = this->checkBombs();
     const bool hasMatches = this->checkMatches();
-    if (hasBombs || hasMatches)
+
+    if (this->bBombMove || hasMatches)
     {
         EventBroadcaster::getInstance()->broadcast(EventKey::COUNTER_SUBTRACT);
-        do
-        {
-            for (auto pGem : toRemove)
-            {
-                if (pGem != NULL)
-                {
-                    GemData* gemData = getDataFromGem(pGem);
-                    if (gemData != NULL)
-                    {
-                        // Checks for crates around the gems being removed
-                        std::vector<Gem*> pAdjGems = this->getAdjacentGems(*gemData);
-                        for (auto pAdjGem : pAdjGems)
-                        {
-                            if (pAdjGem != NULL)
-                            {
-                                int typeNum = (int)pAdjGem->getType();
-                                if (typeNum > (int)GemType::CRATE_0)
-                                {
-                                    pAdjGem->setType(GemType(typeNum - 1));
-                                    AudioManager::getInstance()->play(new AudioPlayer("Break_SFX", AudioGroupTag::SFX));
-                                    std::cout << "Crate downgraded to type " << (typeNum - 1) << "\n";
-                                }
-                                else if (pAdjGem->getType() == GemType::CRATE_0)
-                                {
-                                    GemData* adjGemData = getDataFromGem(pAdjGem);
-                                    adjGemData->gem = NULL;
-                                    AudioManager::getInstance()->play(new AudioPlayer("Break_SFX", AudioGroupTag::SFX));
-                                    GameObjectManager::getInstance()->deleteObject(pAdjGem);
-                                }
-                            }
-                        }
-                        gemData->gem = NULL;
-                    }
-                    GameObjectManager::getInstance()->deleteObject(pGem);
-                }
-            }
-            toRemove.clear();
 
-            if (hasBombs)
-            {
-                AudioManager::getInstance()->play(new AudioPlayer("Bomb_SFX", AudioGroupTag::SFX));
-            }
-            else
-            {
-                std::string sfxName = "Match_";
-                sfxName += std::to_string((rand() % 3) + 1);
-                AudioManager::getInstance()->play(new AudioPlayer(sfxName, AudioGroupTag::SFX));
-            }
-
-            this->cascadeDown();
-            this->spawnGems();
-
-        }
-        while (this->checkMatches());
-        AGameObject* pHolder = GameObjectManager::getInstance()->findObjectByName("EndScreen");
-        GameObjectManager::getInstance()->sortObjectToEnd(pHolder);
+        // clear selection regardless
+        this->pSelected[0] = NULL;
+        this->pSelected[1] = NULL;
+        this->clearMatches();
     }
-    else this->moveGems();
+    else
+    {
+        this->moveGems();
+        this->EState = BoardState::SWAPPING_BACK;
 
-    // clear selection regardless
-    this->pSelected[0] = NULL;
-    this->pSelected[1] = NULL;
+        this->pSelected[0] = NULL;
+        this->pSelected[1] = NULL;
+    }
 }
 
-void GemManager::finishAnimation()
+// removes the marked gems (damaging the crates next to them) and shows the match animation where they were
+void GemManager::clearMatches()
 {
-    this->bAnimating = false;
+    RemovalResult result = BoardEffects::removeGems(this->board, this->toRemove);
+    toRemove.clear();
 
+    for (int i = 0; i < result.nCrateBreaks; i++)
+        AudioManager::getInstance()->play(new AudioPlayer("Break_SFX", AudioGroupTag::SFX));
+
+    for (const RemovedGem& removed : result.removed)
+    {
+        // bubbles take the place of a gem that was matched or blasted
+        if (removed.bMarked && removed.r >= 0)
+            this->showMatchBubbles(this->board.getCellPosition(removed.r, removed.c, this->pOwner->getPos()), this->getGemSize(removed.gem));
+
+        this->setAnimating.erase(removed.gem);
+        GameObjectManager::getInstance()->deleteObject(removed.gem);
+    }
+
+    if (this->bBombMove)
+    {
+        AudioManager::getInstance()->play(new AudioPlayer("Bomb_SFX", AudioGroupTag::SFX));
+    }
+    else
+    {
+        std::string sfxName = "Match_";
+        sfxName += std::to_string((rand() % 3) + 1);
+        AudioManager::getInstance()->play(new AudioPlayer(sfxName, AudioGroupTag::SFX));
+    }
+
+    // bubbles take the place of the removed gems, the gaps fill when their animation is over
+    this->nMatchStarted = SDL_GetTicks();
+    this->EState = BoardState::MATCHING;
+}
+
+// the match animation is over: gems above fall or slide into the gaps and new ones fill what is left
+void GemManager::refillBoard()
+{
+    this->spawnGems();
+    this->keepEndScreenOnTop();
+
+    // the board waits here until every falling and new gem has landed
+    this->EState = BoardState::FILLING;
+    if (this->setAnimating.empty())
+        this->onAllAnimationsFinished();
+}
+
+// the bubbles are made once, so nothing is created or deleted while the game runs
+void GemManager::createBubblePool()
+{
+    for (int i = 0; i < BUBBLE_POOL_SIZE; i++)
+    {
+        Sprite* pBubble = new Sprite("Match_Bubble_" + std::to_string(i), "Bubble", Vector2D(0.0f), Vector2D(1.0f));
+        pBubble->setIsScreenObject(true);
+        pBubble->setEnabled(false);
+
+        BubblePop* pPop = new BubblePop();
+        pBubble->attachComponent(pPop);
+        GameObjectManager::getInstance()->addObject(pBubble);
+        this->vecBubbles.push_back(pPop);
+    }
+}
+
+// a big bubble as large as the gem takes its place, with a few small ones around it
+void GemManager::showMatchBubbles(Vector2D vecPos, float fGemSize)
+{
+    // the first bubble is the big one; offsets, diameters and rises are fractions of the gem size, delays are seconds
+    static const float arrOffsetX[BUBBLES_PER_GEM] = { 0.00f, -0.50f, 0.52f, 0.38f, -0.40f };
+    static const float arrOffsetY[BUBBLES_PER_GEM] = { 0.00f, -0.30f, -0.18f, 0.46f, 0.44f };
+    static const float arrDiameter[BUBBLES_PER_GEM] = { 1.00f, 0.28f, 0.22f, 0.18f, 0.24f };
+    static const float arrRise[BUBBLES_PER_GEM] = { 0.12f, 0.35f, 0.40f, 0.30f, 0.38f };
+    static const float arrDelay[BUBBLES_PER_GEM] = { 0.00f, 0.04f, 0.07f, 0.10f, 0.06f };
+
+    int nShown = 0;
+    for (BubblePop* pPop : this->vecBubbles)
+    {
+        if (pPop->isPlaying()) continue;
+
+        Vector2D vecBubblePos = vecPos + Vector2D(arrOffsetX[nShown] * fGemSize, arrOffsetY[nShown] * fGemSize);
+        pPop->play(vecBubblePos, arrDiameter[nShown] * fGemSize, arrDelay[nShown], arrRise[nShown] * fGemSize);
+
+        if (++nShown == BUBBLES_PER_GEM) break;
+    }
+}
+
+// how big a gem looks on screen, in pixels (a cell if its texture is not there)
+float GemManager::getGemSize(Gem* pGem)
+{
+    SpriteRenderer* pRenderer = (SpriteRenderer*)pGem->findComponentByName("SpriteRenderer");
+    float fTexWidth = 0.0f;
+    float fTexHeight = 0.0f;
+    if (pRenderer != NULL && pRenderer->getTexture() != NULL && SDL_GetTextureSize(pRenderer->getTexture(), &fTexWidth, &fTexHeight))
+        return fTexWidth * pGem->getScale().x;
+
+    return this->board.getCellSize();
+}
+
+// no more matches, the move is over
+void GemManager::finishMove()
+{
+    this->keepEndScreenOnTop();
+    this->EState = BoardState::IDLE;
+}
+
+// new gems are added after the end screen, so it goes back to the end of the list to stay on top
+void GemManager::keepEndScreenOnTop()
+{
+    AGameObject* pHolder = GameObjectManager::getInstance()->findObjectByName("EndScreen");
+    if (pHolder != NULL)
+        GameObjectManager::getInstance()->sortObjectToEnd(pHolder);
 }
 
 void GemManager::setBlocked(Uint8 r, Uint8 c, bool bBlocked)
 {
-    this->data[r][c].blocked = bBlocked;
+    this->board.setBlocked(r, c, bBlocked);
 }
 
 void GemManager::setBlocked(Uint8 r, const std::vector<Uint8>& cols, bool bBlocked)
 {
-    if (r > this->data.size() || cols.empty()) return;
-    for (Uint8 c : cols)
-    {
-        if (c <= this->data[r].size())
-            this->data[r][c].blocked = bBlocked;
-    }
+    this->board.setBlocked(r, cols, bBlocked);
 }
 
 void GemManager::setSpawnCratesAuto(bool bSpawnCratesAuto)
@@ -886,34 +833,19 @@ void GemManager::setSpawnBombsAuto(bool bSpawnBombsAuto)
 
 Vector2D GemManager::getGemDataPosition(GemData gemData)
 {
-    Vector2D cellSize = Vector2D(this->fGemSize);
-    Vector2D gridSize = Vector2D(this->nWidth, this->nHeight);
-    Vector2D pos = cellSize * (Vector2D(gemData.c, gemData.r) - (gridSize * 0.5f));
-    // screen space: y grows downward, so no flip
-    pos += pOwner->getPos();
-    return pos;
-}
-
-GemData* GemManager::getDataFromGem(Gem* pGem)
-{
-    if (pGem->getRow() < this->data.size() &&
-        pGem->getCol() < this->data[pGem->getRow()].size())
-        return &this->data[pGem->getRow()][pGem->getCol()];
-
-    return NULL;
+    return this->board.getCellPosition(gemData.r, gemData.c, pOwner->getPos());
 }
 
 GemManager* GemManager::P_SHARED_INSTANCE = NULL;
 
-GemManager::GemManager(Uint8 w, Uint8 h, float fGemSize, float fGemScale) : AComponent("GemManager", ComponentType::SCRIPT)
+GemManager::GemManager(Uint8 w, Uint8 h, float fGemSize, float fGemScale) : AComponent("GemManager", ComponentType::SCRIPT), board(w, h, fGemSize)
 {
-    this->nWidth = w;
-    this->nHeight = h;
-    this->fGemSize = fGemSize;
     this->pSelected[0] = NULL;
     this->pSelected[1] = NULL;
     this->fGemScale = fGemScale;
-    this->bAnimating = false;
+    this->EState = BoardState::IDLE;
+    this->nTweenStarted = 0;
+    this->bBombMove = false;
     this->nGemNum = 0;
     this->bSpawnCratesAuto = false;
     this->bSpawnBombsAuto = false;
@@ -921,6 +853,8 @@ GemManager::GemManager(Uint8 w, Uint8 h, float fGemSize, float fGemScale) : ACom
     this->pSelector->setIsScreenObject(true);
     this->pSelector->setEnabled(false);
     GameObjectManager::getInstance()->addObject(this->pSelector);
+    this->nMatchStarted = 0;
+    this->createBubblePool();
 }
 
 void GemManager::initialize(Uint8 w, Uint8 h, float fGemSize, float fGemScale, Vector2D offset)
@@ -941,4 +875,4 @@ void GemManager::destroy()
 GemManager* GemManager::getInstance()
 {
     return P_SHARED_INSTANCE;
-}
+}

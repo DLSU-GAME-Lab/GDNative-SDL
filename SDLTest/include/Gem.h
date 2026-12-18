@@ -12,7 +12,6 @@ private:
 	GemType EType;
 	TweenAnimator* pTween;
 	SpriteRenderer* pSprite;
-	bool bActive;
 
 	Uint8 r;
 	Uint8 c;
@@ -25,7 +24,6 @@ public:
 
 	void initialize() override;
 	void onAnimationFinished() override;
-	void setActive(bool bActive);
 
 	GemType getType() const;
 	void setType(GemType EType);

@@ -31,7 +31,6 @@ Gem::Gem(std::string strName, GemType EType) : AGameObject(strName)
 	this->EType = EType;
 	this->pTween = NULL;
 	this->pSprite = NULL;
-	this->bActive = false;
 	this->r = 0;
 	this->c = 0;
 }
@@ -78,22 +77,7 @@ void Gem::applyAppearance()
 
 void Gem::onAnimationFinished()
 {
-
-	if (this->bActive)
-	{
-		this->bActive = false;
-		GemManager::getInstance()->updateBoard();
-	}
-	else
-	{
-		GemManager::getInstance()->finishAnimation();
-	}
-
-}
-
-void Gem::setActive(bool bActive)
-{
-	this->bActive = bActive;
+	GemManager::getInstance()->onGemAnimationFinished(this);
 }
 
 GemType Gem::getType() const

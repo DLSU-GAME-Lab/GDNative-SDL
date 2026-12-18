@@ -88,6 +88,9 @@
     <Filter Include="Singleton\Rig">
       <UniqueIdentifier>{1848a975-d6a9-4d8f-b3c3-ac51afa50189}</UniqueIdentifier>
     </Filter>
+    <Filter Include="System\Gem">
+      <UniqueIdentifier>{8c132c22-a039-4b02-ad39-2793e3ad4d5d}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\Runner.cpp">
@@ -297,9 +300,6 @@
     <ClCompile Include="src\GemSwapper.cpp">
       <Filter>Component\Script</Filter>
     </ClCompile>
-    <ClCompile Include="src\GemManager.cpp">
-      <Filter>System</Filter>
-    </ClCompile>
     <ClCompile Include="src\Bubble.cpp">
       <Filter>GameObject</Filter>
     </ClCompile>
@@ -458,6 +458,24 @@
     </ClCompile>
     <ClCompile Include="src\InventoryManager.cpp">
       <Filter>Singleton</Filter>
+    </ClCompile>
+    <ClCompile Include="src\GemBoard.cpp">
+      <Filter>System\Gem</Filter>
+    </ClCompile>
+    <ClCompile Include="src\GemManager.cpp">
+      <Filter>System\Gem</Filter>
+    </ClCompile>
+    <ClCompile Include="src\MatchFinder.cpp">
+      <Filter>System\Gem</Filter>
+    </ClCompile>
+    <ClCompile Include="src\BubblePop.cpp">
+      <Filter>Component\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\BoardEffects.cpp">
+      <Filter>System\Gem</Filter>
+    </ClCompile>
+    <ClCompile Include="src\BoardFiller.cpp">
+      <Filter>System\Gem</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -737,9 +755,6 @@
     <ClInclude Include="include\EnumGemType.h">
       <Filter>Enum</Filter>
     </ClInclude>
-    <ClInclude Include="include\GemManager.h">
-      <Filter>System</Filter>
-    </ClInclude>
     <ClInclude Include="include\Bubble.h">
       <Filter>GameObject</Filter>
     </ClInclude>
@@ -898,6 +913,24 @@
     </ClInclude>
     <ClInclude Include="include\InventoryManager.h">
       <Filter>Singleton</Filter>
+    </ClInclude>
+    <ClInclude Include="include\GemBoard.h">
+      <Filter>System\Gem</Filter>
+    </ClInclude>
+    <ClInclude Include="include\GemManager.h">
+      <Filter>System\Gem</Filter>
+    </ClInclude>
+    <ClInclude Include="include\MatchFinder.h">
+      <Filter>System\Gem</Filter>
+    </ClInclude>
+    <ClInclude Include="include\BubblePop.h">
+      <Filter>Component\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="include\BoardFiller.h">
+      <Filter>System\Gem</Filter>
+    </ClInclude>
+    <ClInclude Include="include\BoardEffects.h">
+      <Filter>System\Gem</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

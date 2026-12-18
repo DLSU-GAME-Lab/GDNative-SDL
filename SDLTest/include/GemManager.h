@@ -2,29 +2,35 @@
 #include "AComponent.h"
 #include "Grid.h"
 #include "Gem.h"
+#include "GemBoard.h"
+#include "BoardFiller.h"
 #include <vector>
+#include <unordered_set>
 
-struct GemData
-{
-    Uint8 r;
-    Uint8 c;
-    Gem* gem;
-    bool blocked;
-};
+class BubblePop;
 
 class GemManager : public AComponent
 {
 private:
-    typedef std::vector<std::vector<GemData>> GemData2D;
+    enum class BoardState
+    {
+        IDLE,           // waiting for the player
+        SWAPPING,       // the two selected gems are moving
+        SWAPPING_BACK,  // a swap that made no match is being undone
+        MATCHING,       // the removed gems show the match animation
+        FILLING         // gems are falling and spawning after a removal
+    };
 
-    Uint8 nWidth;
-    Uint8 nHeight;
-    float fGemSize;
-    GemData2D data;
+    GemBoard board;
 
     GemData* pSelected[2];
     float fGemScale;
-    bool bAnimating;
+    BoardState EState;
+    std::unordered_set<Gem*> setAnimating;   // the gems that have a tween running
+    Uint64 nTweenStarted;                    // SDL_GetTicks() when the last tween started, for the safety net in perform()
+    bool bBombMove;                          // the move being resolved set off a bomb
+    Uint64 nMatchStarted;                    // SDL_GetTicks() when the match animation began
+    std::vector<BubblePop*> vecBubbles;      // the bubbles of the match animation, made once and reused
     std::vector<Gem*> toRemove;
     Uint64 nGemNum;
 
@@ -34,7 +40,6 @@ private:
     bool bSpawnBombsAuto;
 
 public:
-    void onAttach() override;
     void perform() override;
 
     static void loadResources();
@@ -60,8 +65,8 @@ public:
 
     void placeGem(GemType EType, Uint8 r, Uint8 c);
     void spawnGems();
-    void updateBoard();
-    void finishAnimation();
+    // called by a gem when its tween ends, the board moves on once the last one has
+    void onGemAnimationFinished(Gem* pGem);
 
     void setBlocked(Uint8 r, Uint8 c, bool bBlocked);
     void setBlocked(Uint8 r, const std::vector<Uint8>& cols, bool bBlocked);
@@ -71,7 +76,6 @@ public:
 
 private:
     Vector2D getGemDataPosition(GemData gemData);
-    GemData* getDataFromGem(Gem* pGem);
 
     void setTween(GemData gemData, Vector2D startOffset, bool bounce = false);
 
@@ -79,12 +83,19 @@ private:
     bool checkBombs();
     void markForRemoval(Gem* pGem);
     void moveGems();
-    void cascadeDown();
+    void onAllAnimationsFinished();
+    void resolveSwap();
+    void clearMatches();
+    void refillBoard();
+    void createBubblePool();
+    void showMatchBubbles(Vector2D vecPos, float fGemSize);
+    float getGemSize(Gem* pGem);
+    void finishMove();
+    void keepEndScreenOnTop();
+    Gem* createGem(GemType EType, Uint8 r, Uint8 c, Vector2D vecStartPos);
+    GemType pickSpawnType(int r, int c);
+    void setPathTween(Gem* pGem, const std::vector<FillStep>& path);
     void printGridData();
-
-    std::vector<Gem*> getAdjacentGems(const GemData gemData);
-    std::vector<Gem*> getAdjacentVerticalGems(const GemData gemData);
-    std::vector<Gem*> getAdjacentHorizontalGems(const GemData gemData);
 
     /* * * * * * * * * * * * * * * * * * * * *
      *       SINGLETON-RELATED CONTENT       *
@@ -104,4 +115,4 @@ public:
     static GemManager* getInstance();
     /* * * * * * * * * * * * * * * * * * * * */
 
-};
+};

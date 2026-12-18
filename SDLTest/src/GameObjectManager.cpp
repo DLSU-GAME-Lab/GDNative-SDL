@@ -3,195 +3,302 @@
 // ---------------------------------------------------------------------------
 
 #include "GameObjectManager.h"
+#include <algorithm>
+#include <cassert>
 #include <iostream>
+#include <unordered_set>
+
+// counts the loops that are running over vecGameObject, so that changes which
+// would disturb them can wait until the loop is over
+struct TraversalScope
+{
+    int& nDepth;
+    TraversalScope(int& nDepth) : nDepth(nDepth) { ++this->nDepth; }
+    ~TraversalScope() { --this->nDepth; }
+};
+
+// ---------------------------------------------------------------------------
+// Per-frame lifecycle
+// ---------------------------------------------------------------------------
+// The loops go by index and read the size every time, so objects added while
+// they run (a gem spawned by a tween callback) cannot invalidate them.
 
 // processInput: forwards a single SDL_Event to every enabled object.
 // Complexity: O(G) per call.
-// Scaling note: If there are E events this frame and processInput is called
-// once per event, total input-processing work per frame is O(E * G). As G or
-// E increase, this term can dominate frame cost.
-void GameObjectManager::processInput(SDL_Event* eEvent)
+void GameObjectManager::processInput(SDL_Event* pEvent)
 {
-    for (AGameObject* pGameObject : this->vecGameObject)
+    TraversalScope scope(this->nTraversalDepth);
+    for (size_t i = 0; i < this->vecGameObject.size(); ++i)
     {
-        if (pGameObject->getEnabled())
-            pGameObject->processInput(eEvent);
+        AGameObject* pObject = this->vecGameObject[i];
+        if (pObject->getEnabled())
+            pObject->processInput(pEvent);
     }
 }
 
-// update: call each object's update(fDeltaTime)
-// Complexity: O(G) per call when each object's update is constant-time.
-// Scaling note: If object updates involve pairwise checks (e.g., collisions
-// by brute-force), the inside of update may be O(G^2) leading to quadratic
-// scaling as G increases.
+// update: advances every enabled object by fDeltaTime, then flushes the queues
+// so that deleted objects are gone before the frame is drawn.
+// Complexity: O(G) when each object's update is O(1).
 void GameObjectManager::update(float fDeltaTime)
 {
-    for(AGameObject* pGameObject : this->vecGameObject)
     {
-        if(pGameObject->getEnabled())
-            pGameObject->update(fDeltaTime);
+        TraversalScope scope(this->nTraversalDepth);
+        for (size_t i = 0; i < this->vecGameObject.size(); ++i)
+        {
+            AGameObject* pObject = this->vecGameObject[i];
+            if (pObject->getEnabled())
+                pObject->update(fDeltaTime);
+        }
     }
+
+    this->cleanUpDeletedObjects();
 }
 
-// draw: call each object's draw(pRenderer)
-// Complexity: O(R) per call where R is number of renderable/enabled objects.
-// Scaling note: As R grows, GPU draw calls and driver overhead increase; even
-// if algorithmic complexity is linear, wall-time may grow steeply with R.
+// draw: submits draw calls for every enabled object.
+// Complexity: O(G).
 void GameObjectManager::draw(SDL_Renderer* pRenderer)
 {
-    for(AGameObject* pGameObject : this->vecGameObject)
+    TraversalScope scope(this->nTraversalDepth);
+    for (size_t i = 0; i < this->vecGameObject.size(); ++i)
     {
-        if(pGameObject->getEnabled())
-            pGameObject->draw(pRenderer);
+        AGameObject* pObject = this->vecGameObject[i];
+        if (pObject->getEnabled())
+            pObject->draw(pRenderer);
     }
 }
 
-// addObject: push_back to vector and add to map by name
-// Complexity: amortized O(1) for insertion; map insertion average-case O(1)
-// (unordered_map). As object count G increases, memory and traversal costs
-// later scale with G.
+// cleanUpDeletedObjects: flush the deferred queues.
+// Does nothing during a traversal; update() calls it once the loop is over.
+// Complexity: O(G + D) where D = objects to delete.
+void GameObjectManager::cleanUpDeletedObjects()
+{
+    if (this->nTraversalDepth > 0) return;
+
+    // a destructor may schedule more deletions, those are handled in the next round
+    while (!this->vecPendingDeletion.empty())
+    {
+        std::vector<AGameObject*> vecDelete;
+        vecDelete.swap(this->vecPendingDeletion);
+        std::unordered_set<AGameObject*> setDelete(vecDelete.begin(), vecDelete.end());
+
+        // out of the ordered vector and the name map first
+        this->vecGameObject.erase(
+            std::remove_if(this->vecGameObject.begin(), this->vecGameObject.end(),
+                [&setDelete](AGameObject* pObject) { return setDelete.count(pObject) > 0; }),
+            this->vecGameObject.end());
+
+        for (AGameObject* pObject : vecDelete)
+        {
+            // only remove the entry if it still belongs to this object,
+            // a new object may have taken the same name in the meantime
+            auto it = this->mapGameObject.find(pObject->getName());
+            if (it != this->mapGameObject.end() && it->second == pObject)
+                this->mapGameObject.erase(it);
+        }
+
+        // an object whose parent is deleted too is freed by the parent, anything
+        // else is taken off its parent first. This is decided before anything
+        // is freed because the parent pointers must still be valid.
+        std::vector<AGameObject*> vecFree;
+        for (AGameObject* pObject : vecDelete)
+        {
+            bool bFreedByParent = false;
+            for (AGameObject* pAncestor = pObject->getParent(); pAncestor != nullptr && !bFreedByParent; pAncestor = pAncestor->getParent())
+                bFreedByParent = setDelete.count(pAncestor) > 0;
+
+            if (bFreedByParent) continue;
+
+            if (pObject->getParent() != nullptr)
+                pObject->getParent()->detachChild(pObject);
+
+            vecFree.push_back(pObject);
+        }
+
+        for (AGameObject* pObject : vecFree)
+            delete pObject;
+    }
+
+    // the moves that were asked for during the traversal
+    std::vector<AGameObject*> vecToEnd;
+    vecToEnd.swap(this->vecPendingToEnd);
+    for (AGameObject* pObject : vecToEnd)
+        this->moveToEnd(pObject);
+}
+
+// ---------------------------------------------------------------------------
+// Object management
+// ---------------------------------------------------------------------------
+
+// addObject: take ownership of pGameObject, register it, call initialize().
+// Complexity: amortized O(1) for vector push + O(1) average for map insert.
 void GameObjectManager::addObject(AGameObject* pGameObject)
 {
+    assert(pGameObject != nullptr && "addObject: received a null pointer");
+
     this->vecGameObject.push_back(pGameObject);
     this->mapGameObject[pGameObject->getName()] = pGameObject;
     pGameObject->initialize();
 }
 
-// deleteObject: find by scanning vector, erase, and delete
-// Complexity: O(G) for search + O(G) for erase shifting => O(G).
-// Scaling note: repeated per-object deletion across G elements (e.g. scene
-// teardown) can accumulate to O(G^2) total work if each deletion performs a
-// linear search or causes shifting.
+// deleteObject: schedule pGameObject for deferred deletion.
+// Safe to call during traversal; the object is not freed until
+// cleanUpDeletedObjects() runs. Duplicate schedules are ignored.
+// Complexity: O(D) for the duplicate check where D = pending queue size.
 void GameObjectManager::deleteObject(AGameObject* pGameObject)
 {
-    if (pGameObject == NULL) return;
-    std::string strName = pGameObject->getName();
-    int nIndex = -1;
+    if (!pGameObject) return;
 
-    for (int i = 0; i < this->vecGameObject.size() && nIndex == -1; i++)
-    {
-        if (this->vecGameObject[i] == pGameObject)
-            nIndex = i;
-    }
+    bool bAlreadyPending = std::find(this->vecPendingDeletion.begin(),
+        this->vecPendingDeletion.end(),
+        pGameObject) != this->vecPendingDeletion.end();
+    if (bAlreadyPending) return;
 
-    if (nIndex != -1)
-    {
-        this->mapGameObject.erase(this->vecGameObject[nIndex]->getName());
-        this->vecGameObject.erase(this->vecGameObject.begin() + nIndex);
-        delete pGameObject;
-    }
+    // from here on it is not updated, drawn or given input any more
+    pGameObject->setEnabled(false);
+    this->vecPendingDeletion.push_back(pGameObject);
 }
 
-// deleteObjectByName: name lookup (map) then delete
-// Complexity: average-case O(1) for map lookup + O(G) for deletion step.
-void GameObjectManager::deleteObjectByName(std::string strName)
+// deleteObjectByName: look up then schedule for deletion.
+// Complexity: O(1) average map lookup + O(D) pending-queue check.
+void GameObjectManager::deleteObjectByName(const std::string& strName)
 {
-    AGameObject* pGameObject = this->findObjectByName(strName);
-    if(pGameObject != NULL)
-        this->deleteObject(pGameObject);
+    AGameObject* pObject = this->findObjectByName(strName);
+    if (pObject)
+        this->deleteObject(pObject);
 }
 
-// deleteAllObjects: current implementation iterates and deletes each object
-// Complexity: depends on deleteObject implementation. If deleteObject performs
-// a linear search each call, deleteAllObjects accumulates to O(G^2).
-// Scaling note: large G during teardown can produce long blocking spikes.
+// deleteAllObjects: immediately free every object and clear all containers.
+// Only the objects without a parent are freed here, their destructors free
+// their children (a child can be in the list as well).
+// Do not call during traversal.
+// Complexity: O(G + D).
 void GameObjectManager::deleteAllObjects()
 {
-    if (this->vecGameObject.empty())
+    assert(this->nTraversalDepth == 0 && "deleteAllObjects: called during a traversal");
+
+    if (this->vecGameObject.empty() && this->vecPendingDeletion.empty())
     {
         std::cout << "[GameObjectManager] No objects to delete.\n";
         return;
     }
 
-    // Collect root objects (objects without parents)
-    std::vector<AGameObject*> rootObjects;
-    for (AGameObject* obj : this->vecGameObject)
+    // the scheduled objects are in the list as well, each one is listed once
+    std::unordered_set<AGameObject*> setSeen;
+    std::vector<AGameObject*> vecRoots;
+    for (AGameObject* pObject : this->vecGameObject)
     {
-        if (obj && obj->getParent() == nullptr)
-        {
-            rootObjects.push_back(obj);
-        }
+        if (pObject && pObject->getParent() == nullptr && setSeen.insert(pObject).second)
+            vecRoots.push_back(pObject);
+    }
+    for (AGameObject* pObject : this->vecPendingDeletion)
+    {
+        if (pObject && pObject->getParent() == nullptr && setSeen.insert(pObject).second)
+            vecRoots.push_back(pObject);
     }
 
-    // Delete only root objects, their destructors handle children
-    for (AGameObject* obj : rootObjects)
-    {
-        delete obj;
-    }
-
-    // Clear containers
+    // the containers are emptied before anything is freed, so a destructor
+    // that asks the manager for something does not find a dangling pointer
     this->vecGameObject.clear();
     this->mapGameObject.clear();
+    this->vecPendingDeletion.clear();
+    this->vecPendingToEnd.clear();
+
+    for (AGameObject* pObject : vecRoots)
+        delete pObject;
+
+    // anything a destructor scheduled belongs to objects that are already gone
+    this->vecPendingDeletion.clear();
 
     std::cout << "[GameObjectManager] All objects deleted.\n";
 }
 
-void GameObjectManager::cleanUpDeletedObjects()
+// sortObjectToEnd: put pGameObject behind every other object, the others keep their order.
+// Complexity: O(G).
+void GameObjectManager::sortObjectToEnd(AGameObject* pGameObject)
 {
-    for (AGameObject* pObject : vecPendingDeletion) {
-        auto it = std::find(vecGameObject.begin(), vecGameObject.end(), pObject);
-        if (it != vecGameObject.end()) {
-            vecGameObject.erase(it);
-        }
+    if (!pGameObject) return;
 
-        mapGameObject.erase(pObject->getName());
-        delete pObject;
+    if (this->nTraversalDepth > 0)
+    {
+        // moving it now would shift the objects of the loop that is running
+        if (std::find(this->vecPendingToEnd.begin(), this->vecPendingToEnd.end(), pGameObject) == this->vecPendingToEnd.end())
+            this->vecPendingToEnd.push_back(pGameObject);
+        return;
     }
 
-    vecPendingDeletion.clear();
-
+    this->moveToEnd(pGameObject);
 }
 
-// findObjectByName: map lookup
-// Complexity: average-case O(1) (unordered_map) or O(log G) (ordered map).
-// Note: using operator[] for lookup has side-effects (insertion) which may
-// affect behavior as G grows
-AGameObject* GameObjectManager::findObjectByName(std::string strName)
+void GameObjectManager::moveToEnd(AGameObject* pGameObject)
 {
-    if(this->mapGameObject[strName] != NULL)
-        return this->mapGameObject[strName];
+    auto it = std::find(this->vecGameObject.begin(), this->vecGameObject.end(), pGameObject);
+    if (it == this->vecGameObject.end()) return;
 
-    else {
-        std::cout << "[ERROR] : Object [" << strName << "] NOT found." << std::endl;
-        return NULL;
+    std::rotate(it, it + 1, this->vecGameObject.end());
+}
+
+// ---------------------------------------------------------------------------
+// Queries
+// ---------------------------------------------------------------------------
+
+// findObjectByName: safe map lookup that never inserts phantom entries.
+// Complexity: O(1) average (unordered_map).
+AGameObject* GameObjectManager::findObjectByName(const std::string& strName) const
+{
+    auto it = this->mapGameObject.find(strName);
+    if (it != this->mapGameObject.end())
+        return it->second;
+
+    std::cout << "[ERROR] GameObjectManager::findObjectByName - \""
+        << strName << "\" not found.\n";
+    return nullptr;
+}
+
+// setObjectName: rename an existing object in both containers.
+// Complexity: O(1) average.
+void GameObjectManager::setObjectName(const std::string& strName,
+    const std::string& strNewName)
+{
+    auto it = this->mapGameObject.find(strName);
+    if (it == this->mapGameObject.end())
+    {
+        std::cout << "[ERROR] GameObjectManager::setObjectName - \""
+            << strName << "\" not found.\n";
+        return;
     }
+
+    AGameObject* pObject = it->second;
+    pObject->setName(strNewName);
+
+    // Re-key in the map without a redundant lookup.
+    this->mapGameObject.erase(it);
+    this->mapGameObject[strNewName] = pObject;
 }
 
-void GameObjectManager::setObjectName(std::string strName, std::string strNewName)
-{
-    AGameObject* gameObject = this->mapGameObject[strName];
-    gameObject->setName(strNewName);
-    this->mapGameObject.erase(strName);
-    this->mapGameObject[strNewName] = gameObject;
-}
-
-// getAllObjects: O(1) to return reference; iterating callers will pay O(G).
+// getAllObjects: O(1) reference return; callers bear the O(G) traversal cost.
 std::vector<AGameObject*>& GameObjectManager::getAllObjects()
 {
     return this->vecGameObject;
 }
 
-void GameObjectManager::sortObjectToEnd(AGameObject* pGameObject)
+// ---------------------------------------------------------------------------
+// Constructor and destructor
+// ---------------------------------------------------------------------------
 
+GameObjectManager::GameObjectManager()
 {
-    int nIndex = -1, nIndex1 = this->vecGameObject.size() - 1;
-    AGameObject* pHolder;
-    for (int i = 0; i < this->vecGameObject.size() && nIndex == -1; i++)
-    {
-        if (vecGameObject[i]->getName() == pGameObject->getName())
-        {
-            nIndex = i;
-        }
-    }
-    pHolder = this->vecGameObject[nIndex1];
-    this->vecGameObject[nIndex1] = this->vecGameObject[nIndex];
-    this->vecGameObject[nIndex] = pHolder;
+    this->nTraversalDepth = 0;
+}
+
+GameObjectManager::~GameObjectManager()
+{
+    this->deleteAllObjects();
 }
 
 /* * * * * * * * * * * * * * * * * * * * *
  *       SINGLETON-RELATED CONTENT       *
  * * * * * * * * * * * * * * * * * * * * */
-GameObjectManager* GameObjectManager::P_SHARED_INSTANCE = NULL;
+GameObjectManager* GameObjectManager::P_SHARED_INSTANCE = nullptr;
 
 void GameObjectManager::initialize()
 {
@@ -201,6 +308,7 @@ void GameObjectManager::initialize()
 void GameObjectManager::destroy()
 {
     delete P_SHARED_INSTANCE;
+    P_SHARED_INSTANCE = nullptr; // Guard against use-after-free.
 }
 
 GameObjectManager* GameObjectManager::getInstance()

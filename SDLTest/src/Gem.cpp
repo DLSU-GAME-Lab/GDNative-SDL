@@ -9,7 +9,8 @@
 // and fall back to the plain "Crate" art while the state art isn't loaded
 static std::string getTextureKey(GemType EType)
 {
-	const std::string textures[]{ "White", "Red", "Yellow", "Green", "Blue", "Purple", "BombS" };
+	const std::string textures[]{ "White", "Red", "Yellow", "Green", "Blue", "Purple", "BombS",
+		"Large_Bomb", "HorizontalBonus", "VerticalBonus", "ColorBonus" };
 	int typeIndex = static_cast<int>(EType);
 	int crateIndex = static_cast<int>(GemType::CRATE_0);
 
@@ -22,7 +23,6 @@ static std::string getTextureKey(GemType EType)
 		return TextureManager::getInstance()->get(strState) ? strState : "Crate";
 	}
 
-	if (typeIndex > 6) typeIndex = 6;
 	return textures[typeIndex];
 }
 

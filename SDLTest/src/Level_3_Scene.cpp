@@ -79,28 +79,26 @@ void Level_3_Scene::onLoadObjects()
 
 	GemManager::initialize(12, 14, 45.0f, 0.075f, Vector2D(327.0f, 616.0f));
 
-	std::vector< std::vector<Uint8>> rowBlocks;
-
-	rowBlocks.push_back({ 0, 1, 2, 5, 6, 9, 10, 11 });			// r0
-	rowBlocks.push_back({ 0, 5, 6, 11 });						// r1
-	rowBlocks.push_back({ 3, 4, 5, 6, 7, 8 });					// r2
-	rowBlocks.push_back({ 2, 3, 4, 5, 6, 7, 8, 9 });			// r3
-	rowBlocks.push_back({ });									// r4
-	rowBlocks.push_back({ });									// r5
-	rowBlocks.push_back({ 2, 3, 8, 9 });						// r6
-	rowBlocks.push_back({ 2, 3, 4, 7, 8, 9 });					// r7
-	rowBlocks.push_back({ 1, 2, 3, 4, 7, 8, 9, 10 });			// r8
-	rowBlocks.push_back({ 0, 2, 3, 4, 7, 8, 9, 11 });			// r9
-	rowBlocks.push_back({ 4, 7 });								// r10
-	rowBlocks.push_back({ 0, 11 });								// r11
-	rowBlocks.push_back({ 0, 1, 2, 9, 10, 11 });				// r12
-	rowBlocks.push_back({ 0, 1, 2, 3, 4, 7, 8, 9, 10, 11 });	// r13
-
-	for (int i = 0; i < rowBlocks.size(); i++)
+	// '.' is a blocked cell, a letter is the gem that starts there: W white, R red, Y yellow, G green, B blue, P purple
+	const std::vector<std::string> layout =
 	{
-		GemManager::getInstance()->setBlocked(i, rowBlocks[i], true);
-	}
+		"...YY..YY...",
+		".YYWW..WWYY.",
+		"YWW......WWY",
+		"RY........YP",
+		"RGRYYWWYYPBP",
+		"GRRGRYYPPBPB",
+		"RG..RRPB..BP",
+		"GR...GP...PB",
+		"R....RB....P",
+		".R...RP...P.",
+		"RGRR.GP.PPBP",
+		".RRGRRBPBPP.",
+		"...RGRPBP...",
+		".....RP....."
+	};
 
+	GemManager::getInstance()->loadLayout(layout);
 	GemManager::getInstance()->setSpawnBombsAuto(true);
 	GemManager::getInstance()->spawnGems();
 
@@ -133,25 +131,25 @@ void Level_3_Scene::loadGUI()
 {
 	GemManager::loadGUI();
 
-	Tracker* pRedTracker = new Tracker("Red_Tracker", "Red", GemType::RED, 8);
+	Tracker* pRedTracker = new Tracker("Red_Tracker", "SP_Gem_Red", GemType::RED, 8);
 	GameObjectManager::getInstance()->addObject(pRedTracker);
 	GUIUtils::setGUITopLeft(pRedTracker, Vector2D(110, 25));
 	pRedTracker->setScale(Vector2D(.15, .15));
 	TrackerManager::getInstance()->registerTracker(pRedTracker);
 
-	Tracker* pBlueTracker = new Tracker("Blue_Tracker", "Blue", GemType::BLUE, 8);
+	Tracker* pBlueTracker = new Tracker("Blue_Tracker", "SP_Gem_Blue", GemType::BLUE, 8);
 	GameObjectManager::getInstance()->addObject(pBlueTracker);
 	GUIUtils::setGUITopLeft(pBlueTracker, Vector2D(20, 25));
 	pBlueTracker->setScale(Vector2D(.15, .15));
 	TrackerManager::getInstance()->registerTracker(pBlueTracker);
 
-	Tracker* pPurpleTracker = new Tracker("Purple_Tracker", "Purple", GemType::PURPLE, 8);
+	Tracker* pPurpleTracker = new Tracker("Purple_Tracker", "SP_Gem_Purple", GemType::PURPLE, 8);
 	GameObjectManager::getInstance()->addObject(pPurpleTracker);
 	GUIUtils::setGUITopLeft(pPurpleTracker, Vector2D(110, 75));
 	pPurpleTracker->setScale(Vector2D(.15, .15));
 	TrackerManager::getInstance()->registerTracker(pPurpleTracker);
 
-	Tracker* pWhiteTracker = new Tracker("White_Tracker", "White", GemType::WHITE, 8);
+	Tracker* pWhiteTracker = new Tracker("White_Tracker", "SP_Gem_White", GemType::WHITE, 8);
 	GameObjectManager::getInstance()->addObject(pWhiteTracker);
 	GUIUtils::setGUITopLeft(pWhiteTracker, Vector2D(20, 75));
 	pWhiteTracker->setScale(Vector2D(.15, .15));

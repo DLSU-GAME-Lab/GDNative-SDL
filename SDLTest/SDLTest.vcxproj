@@ -162,6 +162,7 @@
     <ClCompile Include="src\Level_3_Scene.cpp" />
     <ClCompile Include="src\LoadingOverlay.cpp" />
     <ClCompile Include="src\ManifestLoader.cpp" />
+    <ClCompile Include="src\MatchEffects.cpp" />
     <ClCompile Include="src\MatchFinder.cpp" />
     <ClCompile Include="src\MouseInput.cpp" />
     <ClCompile Include="src\DialogueToggle.cpp" />
@@ -201,6 +202,7 @@
     <ClCompile Include="src\MetricsManager.cpp" />
     <ClCompile Include="src\ButtonInput.cpp" />
     <ClCompile Include="src\PhysicsSystem.cpp" />
+    <ClCompile Include="src\PowerupsGUI.cpp" />
     <ClCompile Include="src\ResourceCoreTest.cpp" />
     <ClCompile Include="src\ResourceDebugPanel.cpp" />
     <ClCompile Include="src\ResourceGroup.cpp" />
@@ -344,6 +346,7 @@
     <ClInclude Include="include\Level_3_Scene.h" />
     <ClInclude Include="include\LoadingOverlay.h" />
     <ClInclude Include="include\ManifestLoader.h" />
+    <ClInclude Include="include\MatchEffects.h" />
     <ClInclude Include="include\MatchFinder.h" />
     <ClInclude Include="include\MathUtils.h" />
     <ClInclude Include="include\MouseInput.h" />
@@ -351,6 +354,7 @@
     <ClInclude Include="include\MetricsManager.h" />
     <ClInclude Include="include\ButtonInput.h" />
     <ClInclude Include="include\PhysicsSystem.h" />
+    <ClInclude Include="include\PowerupsGUI.h" />
     <ClInclude Include="include\RendererContext.h" />
     <ClInclude Include="include\ResourceDebugPanel.h" />
     <ClInclude Include="include\ResourceGroup.h" />

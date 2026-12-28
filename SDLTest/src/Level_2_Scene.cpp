@@ -99,6 +99,13 @@ void Level_2_Scene::onLoadObjects()
 	GemManager::getInstance()->placeGem(GemType::CRATE_2, 4, 8);
 	GemManager::getInstance()->spawnGems();
 
+	// the goal of this level: destroy every crate on the board
+	Tracker* pCrateTracker = new Tracker("Crate_Tracker", "Crate", GemType::CRATE_0, GemManager::getInstance()->getCrateCount());
+	GameObjectManager::getInstance()->addObject(pCrateTracker);
+	GUIUtils::setGUITopLeft(pCrateTracker, Vector2D(65, 50));
+	pCrateTracker->setScale(Vector2D(.15, .15));
+	TrackerManager::getInstance()->registerTracker(pCrateTracker);
+
 	StoreGUI* pStoreGUI = new StoreGUI("StoreGUI");
 	pStoreGUI->setIsScreenObject(true);
 	pStoreGUI->setEnabled(false);
@@ -127,30 +134,6 @@ void Level_2_Scene::loadEmptyObjects()
 void Level_2_Scene::loadGUI()
 {
 	GemManager::loadGUI();
-
-	Tracker* pRedTracker = new Tracker("Red_Tracker", "Red", GemType::RED, 8);
-	GameObjectManager::getInstance()->addObject(pRedTracker);
-	GUIUtils::setGUITopLeft(pRedTracker, Vector2D(110, 25));
-	pRedTracker->setScale(Vector2D(.15, .15));
-	TrackerManager::getInstance()->registerTracker(pRedTracker);
-
-	Tracker* pBlueTracker = new Tracker("Blue_Tracker", "Blue", GemType::BLUE, 8);
-	GameObjectManager::getInstance()->addObject(pBlueTracker);
-	GUIUtils::setGUITopLeft(pBlueTracker, Vector2D(20, 25));
-	pBlueTracker->setScale(Vector2D(.15, .15));
-	TrackerManager::getInstance()->registerTracker(pBlueTracker);
-
-	Tracker* pPurpleTracker = new Tracker("Purple_Tracker", "Purple", GemType::PURPLE, 8);
-	GameObjectManager::getInstance()->addObject(pPurpleTracker);
-	GUIUtils::setGUITopLeft(pPurpleTracker, Vector2D(110, 75));
-	pPurpleTracker->setScale(Vector2D(.15, .15));
-	TrackerManager::getInstance()->registerTracker(pPurpleTracker);
-
-	Tracker* pWhiteTracker = new Tracker("White_Tracker", "White", GemType::WHITE, 8);
-	GameObjectManager::getInstance()->addObject(pWhiteTracker);
-	GUIUtils::setGUITopLeft(pWhiteTracker, Vector2D(20, 75));
-	pWhiteTracker->setScale(Vector2D(.15, .15));
-	TrackerManager::getInstance()->registerTracker(pWhiteTracker);
 
 	EndScreen* pEndScreen = new EndScreen("EndScreen");
 	pEndScreen->setIsScreenObject(true);

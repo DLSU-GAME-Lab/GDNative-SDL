@@ -94,3 +94,47 @@ MatchResult MatchFinder::findMatches(const GemBoard& board)
 
     return result;
 }
+
+std::vector<std::pair<int, int>> MatchFinder::findMatchedCells(const std::vector<std::vector<int>>& grid)
+{
+    const int nHeight = (int)grid.size();
+    const int nWidth = nHeight > 0 ? (int)grid[0].size() : 0;
+    const int nLastColour = (int)GemType::PURPLE;
+
+    std::vector<std::pair<int, int>> vecCells;
+    std::vector<std::vector<bool>> found(nHeight, std::vector<bool>(nWidth, false));
+    auto addCell = [&](int r, int c)
+    {
+        if (found[r][c]) return;
+
+        found[r][c] = true;
+        vecCells.push_back({ r, c });
+    };
+
+    // a run of the same colour is closed by anything else, and counts once it has 3
+    for (int r = 0; r < nHeight; ++r)
+    {
+        int nRun = 0;
+        for (int c = 0; c < nWidth; ++c)
+        {
+            bool bColour = grid[r][c] >= 0 && grid[r][c] <= nLastColour;
+            nRun = (bColour && c > 0 && grid[r][c] == grid[r][c - 1]) ? nRun + 1 : (bColour ? 1 : 0);
+            if (nRun == 3) { addCell(r, c); addCell(r, c - 1); addCell(r, c - 2); }
+            else if (nRun > 3) addCell(r, c);
+        }
+    }
+
+    for (int c = 0; c < nWidth; ++c)
+    {
+        int nRun = 0;
+        for (int r = 0; r < nHeight; ++r)
+        {
+            bool bColour = grid[r][c] >= 0 && grid[r][c] <= nLastColour;
+            nRun = (bColour && r > 0 && grid[r][c] == grid[r - 1][c]) ? nRun + 1 : (bColour ? 1 : 0);
+            if (nRun == 3) { addCell(r, c); addCell(r - 1, c); addCell(r - 2, c); }
+            else if (nRun > 3) addCell(r, c);
+        }
+    }
+
+    return vecCells;
+}

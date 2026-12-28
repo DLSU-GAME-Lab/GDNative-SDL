@@ -1,4 +1,5 @@
 #include "BoardFiller.h"
+#include "MatchFinder.h"
 #include <cstdlib>
 
 FillPlan BoardFiller::planFill(const GemBoard& board)
@@ -122,4 +123,55 @@ FillPlan BoardFiller::planFill(const GemBoard& board)
     }
 
     return plan;
+}
+
+void BoardFiller::clearStartingMatches(std::vector<std::vector<int>>& types, const std::vector<std::vector<bool>>& bFixed)
+{
+    const int nHeight = (int)types.size();
+    const int nWidth = nHeight > 0 ? (int)types[0].size() : 0;
+    const int nColours = (int)GemType::PURPLE + 1;
+
+    // would this colour make a run of 3 or more in the cell, with the gems around it as they are now
+    auto makesRun = [&](int nType, int r, int c)
+    {
+        int nHori = 1;
+        for (int i = c - 1; i >= 0 && types[r][i] == nType; --i) ++nHori;
+        for (int i = c + 1; i < nWidth && types[r][i] == nType; ++i) ++nHori;
+
+        int nVert = 1;
+        for (int i = r - 1; i >= 0 && types[i][c] == nType; --i) ++nVert;
+        for (int i = r + 1; i < nHeight && types[i][c] == nType; ++i) ++nVert;
+
+        return nHori >= 3 || nVert >= 3;
+    };
+
+    // every replacement makes no run, so the runs only get fewer and this ends
+    // (the limit is only there in case a level fixes gems in a way that leaves nothing to change)
+    for (int nRound = 0; nRound < 100; ++nRound)
+    {
+        bool bReplaced = false;
+        for (const std::pair<int, int>& cell : MatchFinder::findMatchedCells(types))
+        {
+            int r = cell.first;
+            int c = cell.second;
+
+            // an earlier replacement in this round may have broken this run already
+            if (bFixed[r][c] || !makesRun(types[r][c], r, c)) continue;
+
+            int arrColour[6];
+            int nCandidates = 0;
+            for (int nType = 0; nType < nColours; ++nType)
+            {
+                if (!makesRun(nType, r, c))
+                    arrColour[nCandidates++] = nType;
+            }
+
+            if (nCandidates == 0) continue;
+
+            types[r][c] = arrColour[rand() % nCandidates];
+            bReplaced = true;
+        }
+
+        if (!bReplaced) break;
+    }
 }

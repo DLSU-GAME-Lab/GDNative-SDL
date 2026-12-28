@@ -78,15 +78,12 @@ void TrackerManager::disableTracker()
 
 bool TrackerManager::CheckVictory()
 {
+	if (this->vecTracker.empty()) return false;
+
 	for (Tracker* pTracker : this->vecTracker)
 	{
 		if (!pTracker->isZero())
-		{
-			std::cout << pTracker->getName() + " is not Zero" << std::endl;
 			return false;
-		}
-		std::cout << pTracker->getName() + " is Zero" << std::endl;
-
 	}
 	return true;
 }

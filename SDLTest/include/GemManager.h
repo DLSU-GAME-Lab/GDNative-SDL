@@ -5,6 +5,7 @@
 #include "GemBoard.h"
 #include "BoardFiller.h"
 #include <vector>
+#include <string>
 #include <unordered_set>
 
 class BubblePop;
@@ -29,6 +30,7 @@ private:
     std::unordered_set<Gem*> setAnimating;   // the gems that have a tween running
     Uint64 nTweenStarted;                    // SDL_GetTicks() when the last tween started, for the safety net in perform()
     bool bBombMove;                          // the move being resolved set off a bomb
+    bool bStartFilled;                       // the first fill, the starting board, has been done
     Uint64 nMatchStarted;                    // SDL_GetTicks() when the match animation began
     std::vector<BubblePop*> vecBubbles;      // the bubbles of the match animation, made once and reused
     std::vector<Gem*> toRemove;
@@ -62,12 +64,18 @@ public:
     static void loadGUI();
 
     void setSelected(Gem* pGem);
+    void swipeGem(Gem* pGem, int nRowStep, int nColStep);
+    float getSwipeDistance() const;
+    int getCrateCount() const;
+    bool isBusy() const;       // true while anything is moving or being matched
+    void clearSelection();     // forgets a gem that was tapped first
 
     void placeGem(GemType EType, Uint8 r, Uint8 c);
     void spawnGems();
     // called by a gem when its tween ends, the board moves on once the last one has
     void onGemAnimationFinished(Gem* pGem);
 
+    void loadLayout(const std::vector<std::string>& rows);
     void setBlocked(Uint8 r, Uint8 c, bool bBlocked);
     void setBlocked(Uint8 r, const std::vector<Uint8>& cols, bool bBlocked);
 
@@ -81,21 +89,24 @@ private:
 
     bool checkMatches();
     bool checkBombs();
+    bool useBooster(Gem* pGem);
     void markForRemoval(Gem* pGem);
     void moveGems();
+    void startSwap();
     void onAllAnimationsFinished();
     void resolveSwap();
     void clearMatches();
     void refillBoard();
+    void broadcastRemoved(GemType EType, int nRemoved);
     void createBubblePool();
-    void showMatchBubbles(Vector2D vecPos, float fGemSize);
+    void showMatchBubbles(Vector2D vecPos, float fGemSize, int nBubbles);
     float getGemSize(Gem* pGem);
     void finishMove();
     void keepEndScreenOnTop();
     Gem* createGem(GemType EType, Uint8 r, Uint8 c, Vector2D vecStartPos);
     GemType pickSpawnType(int r, int c);
+    GemType drawGemType();
     void setPathTween(Gem* pGem, const std::vector<FillStep>& path);
-    void printGridData();
 
     /* * * * * * * * * * * * * * * * * * * * *
      *       SINGLETON-RELATED CONTENT       *

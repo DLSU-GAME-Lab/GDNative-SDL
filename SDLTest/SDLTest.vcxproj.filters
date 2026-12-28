@@ -477,6 +477,12 @@
     <ClCompile Include="src\BoardFiller.cpp">
       <Filter>System\Gem</Filter>
     </ClCompile>
+    <ClCompile Include="src\MatchEffects.cpp">
+      <Filter>Component\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\PowerupsGUI.cpp">
+      <Filter>GameObject\GUI</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\Runner.h">
@@ -931,6 +937,12 @@
     </ClInclude>
     <ClInclude Include="include\BoardEffects.h">
       <Filter>System\Gem</Filter>
+    </ClInclude>
+    <ClInclude Include="include\MatchEffects.h">
+      <Filter>Component\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="include\PowerupsGUI.h">
+      <Filter>GameObject\GUI</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

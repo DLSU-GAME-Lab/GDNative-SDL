@@ -28,4 +28,9 @@ class BoardFiller
 {
 public:
     static FillPlan planFill(const GemBoard& board);
+
+    // cleans up the starting grid: types[r][c] is a gem type (0 to 5 are the colours) or -1 for no gem,
+    // bFixed marks the cells that must stay as they are. Every gem that is in a run of 3 or more is given
+    // a colour that makes no run with the gems around it, until no run is left.
+    static void clearStartingMatches(std::vector<std::vector<int>>& types, const std::vector<std::vector<bool>>& bFixed);
 };

@@ -14,6 +14,8 @@ static bool enablePrefetch = true;
 static int prefetchMaxProcessMB = 0;
 // false = the inventory is not loaded or saved, so it starts empty every time the game is booted
 static bool enableSaves = true;
+// true writes to the log how a swipe on the gems is read and why one was ignored (SDL_Log), for finding input problems
+static bool debugSwipe = true;
 static SDL_Color colorBlack{ 0,0,0,255 };
 static SDL_Color colorWhite{ 255,255,255,255 };
 static SDL_Color colorRed{ 255,0,0,255 };

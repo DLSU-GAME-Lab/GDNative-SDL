@@ -21,8 +21,12 @@ struct RemovalResult
 class BoardEffects
 {
 public:
-    // the bomb at the cell and the gems next to it
-    static std::vector<Gem*> getBlast(const GemBoard& board, int r, int c);
+    // every gem hit when the powerups in vecTriggers fire, including the ones set off by the blast;
+    // pTarget is the gem a color powerup was swapped with, if any
+    static std::vector<Gem*> getBlast(const GemBoard& board, const std::vector<Gem*>& vecTriggers, const Gem* pTarget = NULL);
+
+    // every gem hit by a booster of this kind used on pTarget, it is not a gem of the board itself
+    static std::vector<Gem*> getBoosterBlast(const GemBoard& board, GemType EPower, const Gem* pTarget);
 
     // takes the marked gems off the board; every crate next to one of them loses a state and
     // is destroyed when it has none left

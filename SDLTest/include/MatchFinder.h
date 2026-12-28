@@ -15,4 +15,9 @@ class MatchFinder
 {
 public:
     static MatchResult findMatches(const GemBoard& board);
+
+    // the same search on a grid of numbers instead of a board: a colour is 0 to 5, anything else
+    // (a bomb, a crate, -1 for an empty cell) never matches. Returns the (row, column) of every
+    // cell that is in a run of 3 or more.
+    static std::vector<std::pair<int, int>> findMatchedCells(const std::vector<std::vector<int>>& grid);
 };

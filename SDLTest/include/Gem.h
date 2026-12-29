@@ -16,6 +16,9 @@ private:
 	Uint8 r;
 	Uint8 c;
 
+	Uint8 nRopes;
+	AGameObject* pRope;    // the rope overlay, a child of the gem so it moves with it
+
 	void applyAppearance();
 
 public:
@@ -27,6 +30,10 @@ public:
 
 	GemType getType() const;
 	void setType(GemType EType);
+	Uint8 getRopes() const;
+	void addRopes(float fSize);
+	void cutRope();
+	bool isLocked() const;    // a crate or a roped gem cannot be swapped and does not fall
 	Uint8 getRow() const;
 	Uint8 getCol() const;
 	void setGridPosition(Uint8 r, Uint8 c);

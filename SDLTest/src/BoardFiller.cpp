@@ -28,7 +28,7 @@ FillPlan BoardFiller::planFill(const GemBoard& board)
             Gem* pGem = board.getGem(r, c);
             if (pGem == NULL) continue;
 
-            if ((int)pGem->getType() >= (int)GemType::CRATE_0)
+            if (pGem->isLocked())
             {
                 grid[r][c] = CRATE;
             }

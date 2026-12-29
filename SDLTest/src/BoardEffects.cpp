@@ -119,6 +119,8 @@ RemovalResult BoardEffects::removeGems(GemBoard& board, const std::vector<Gem*>&
     std::unordered_set<Gem*> setSeen;
     std::vector<Gem*> vecGems;
     std::vector<Gem*> vecCrates;
+    std::vector<Gem*> vecRoped;
+
     auto addOnce = [&](std::vector<Gem*>& vecList, Gem* pGem)
         {
             if (setSeen.insert(pGem).second) vecList.push_back(pGem);
@@ -135,7 +137,8 @@ RemovalResult BoardEffects::removeGems(GemBoard& board, const std::vector<Gem*>&
             continue;
         }
 
-        addOnce(vecGems, pGem);
+        // a roped gem stays where it is, it only loses a rope
+        addOnce(pGem->getRopes() > 0 ? vecRoped : vecGems, pGem);
         for (Gem* pAdjGem : board.getAdjacentGems(pGem->getRow(), pGem->getCol()))
         {
             if (isCrate(pAdjGem->getType()))
@@ -154,6 +157,10 @@ RemovalResult BoardEffects::removeGems(GemBoard& board, const std::vector<Gem*>&
 
     for (Gem* pGem : vecGems)
         takeOff(pGem);
+
+    // one rope per gem, however many times it was hit
+    for (Gem* pGem : vecRoped)
+        pGem->cutRope();
 
     // one state per crate, however many gems hit it
     for (Gem* pCrate : vecCrates)

@@ -4,7 +4,9 @@
 #include "GemManager.h"
 #include "TextureManager.h"
 #include "SpriteRenderer.h"
+#include "Sprite.h"
 #include <cstdlib>
+
 // texture key of a gem type, crates show State_3..1 (CRATE_0..2) as they take damage
 // and fall back to the plain "Crate" art while the state art isn't loaded
 static std::string getTextureKey(GemType EType)
@@ -33,6 +35,8 @@ Gem::Gem(std::string strName, GemType EType) : AGameObject(strName)
 	this->pSprite = NULL;
 	this->r = 0;
 	this->c = 0;
+	this->nRopes = 0;
+	this->pRope = NULL;
 }
 
 Gem::~Gem()
@@ -89,6 +93,55 @@ void Gem::setType(GemType EType)
 {
 	this->EType = EType;
 	if (this->pSprite) this->applyAppearance();   // e.g. a damaged crate swaps its state art
+}
+
+Uint8 Gem::getRopes() const
+{
+	return this->nRopes;
+}
+
+// ties both ropes on, drawn over the gem; fSize is how wide they are on screen
+void Gem::addRopes(float fSize)
+{
+	if (this->pRope != NULL) return;
+
+	Sprite* pOverlay = new Sprite(this->strName + "_Rope", "rope_state_2", Vector2D(0, 0), Vector2D(1, 1), 0.0f, false);
+	pOverlay->setIsScreenObject(this->getIsScreenObject());
+	this->attachChild(pOverlay);
+	this->pRope = pOverlay;
+	this->nRopes = 2;
+
+	SpriteRenderer* pRenderer = (SpriteRenderer*)pOverlay->findComponentByName("SpriteRenderer");
+	pRenderer->setShimmerFromTexture("rope_state_2");
+
+	// the scale is on top of the gem's own scale
+	float fTexWidth = 0.0f;
+	float fTexHeight = 0.0f;
+	if (pRenderer->getTexture() != NULL && SDL_GetTextureSize(pRenderer->getTexture(), &fTexWidth, &fTexHeight))
+	{
+		float fScale = fSize / (fTexWidth * this->getScale().x);
+		pOverlay->setLocalScale(Vector2D(fScale, fScale));
+	}
+}
+
+void Gem::cutRope()
+{
+	if (this->nRopes == 0) return;
+
+	if (--this->nRopes == 0)
+	{
+		this->pRope->setEnabled(false);
+		return;
+	}
+
+	SpriteRenderer* pRenderer = (SpriteRenderer*)this->pRope->findComponentByName("SpriteRenderer");
+	pRenderer->setTextureKey("rope_state_1");
+	pRenderer->setShimmerFromTexture("rope_state_1");
+}
+
+bool Gem::isLocked() const
+{
+	return isCrate(this->EType) || this->nRopes > 0;
 }
 
 Uint8 Gem::getRow() const

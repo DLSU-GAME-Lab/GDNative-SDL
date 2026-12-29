@@ -98,6 +98,8 @@ static ResourceGroup& getResources()
         resources.addTextureWithMaps("gems/HorizontalBonus.png", "HorizontalBonus");
         resources.addTextureWithMaps("gems/VerticalBonus.png", "VerticalBonus");
         resources.addTextureWithMaps("gems/ColorBonus.png", "ColorBonus");
+        resources.addTextureWithMaps("gems/rope_state_1.png", "rope_state_1");
+        resources.addTextureWithMaps("gems/rope_state_2.png", "rope_state_2");
         resources.addTexture("Small_Bomb.png", "Small_Bomb");
 		resources.addTexture("Large_Bomb.png", "Large_Bomb");
         resources.addTexture("Sprite_Heart.png", "Heart");
@@ -265,7 +267,7 @@ void GemManager::setSelected(Gem* pGem)
 
     // a selected booster is applied to the tapped gem instead of selecting it
     if (this->useBooster(pGem)) return;
-    if (isCrate(pGem->getType())) return;
+    if (pGem->isLocked()) return;
 
     if (this->pSelected[0] == NULL)
     {
@@ -322,7 +324,7 @@ void GemManager::swipeGem(Gem* pGem, int nRowStep, int nColStep)
     if (pPowerupsGUI != NULL && pPowerupsGUI->getSelectedPower(EBooster)) { logSwipeIgnored("a booster is selected"); return; }
 
     GemData* pFrom = this->board.getDataFromGem(pGem);
-    if (pFrom == NULL || isCrate(pGem->getType())) { logSwipeIgnored("this gem cannot move"); return; }
+    if (pFrom == NULL || pGem->isLocked()) { logSwipeIgnored("this gem cannot move"); return; }
 
     // the neighbour has to be a gem that can move: not a blocked cell, a crate or the edge
     int nRow = pFrom->r + nRowStep;
@@ -330,7 +332,7 @@ void GemManager::swipeGem(Gem* pGem, int nRowStep, int nColStep)
     if (this->board.isBlocked(nRow, nCol)) { logSwipeIgnored("a blocked cell or the edge is in that direction"); return; }
 
     Gem* pNeighbour = this->board.getGem(nRow, nCol);
-    if (pNeighbour == NULL || isCrate(pNeighbour->getType())) { logSwipeIgnored("the neighbour cannot move"); return; }
+    if (pNeighbour == NULL || pNeighbour->isLocked()) { logSwipeIgnored("the neighbour cannot move"); return; }
 
     if (debugSwipe) SDL_Log("[Swipe] swapping (%d, %d) with (%d, %d)", (int)pFrom->r, (int)pFrom->c, nRow, nCol);
 
@@ -454,24 +456,33 @@ bool GemManager::checkMatches()
         if (group.size() < 4) continue;
 
         Gem* pSpot = this->pickPowerupSpot(group);
+        if (pSpot == NULL) continue;
         this->vecNewPowerups.push_back({ pSpot->getRow(), pSpot->getCol() });
     }
 
     return !match.gems.empty();
 }
 
-// where the powerup of a group appears
+// where the powerup of a group appears, NULL if every gem in it is roped and stays
 Gem* GemManager::pickPowerupSpot(const std::vector<Gem*>& group) const
 {
+    std::vector<Gem*> vecFree;
+    for (Gem* pGem : group)
+    {
+        if (pGem->getRopes() == 0) vecFree.push_back(pGem);
+    }
+
+    if (vecFree.empty()) return NULL;
+
     // the gem the player moved comes first
     for (int i = 0; i < 2; i++)
     {
-        if (pSelected[i] != NULL && std::find(group.begin(), group.end(), pSelected[i]->gem) != group.end())
+        if (pSelected[i] != NULL && std::find(vecFree.begin(), vecFree.end(), pSelected[i]->gem) != vecFree.end())
             return pSelected[i]->gem;
     }
 
     // then the corner of an L or a T
-    for (Gem* pGem : group)
+    for (Gem* pGem : vecFree)
     {
         bool bHori = false;
         bool bVert = false;
@@ -487,7 +498,7 @@ Gem* GemManager::pickPowerupSpot(const std::vector<Gem*>& group) const
     }
 
     // then the middle of the run
-    return group[group.size() / 2];
+    return vecFree[vecFree.size() / 2];
 }
 
 bool GemManager::checkBombs()
@@ -544,6 +555,15 @@ void GemManager::placeGem(GemType EType, Uint8 r, Uint8 c)
 {
     this->createGem(EType, r, c, this->getGemDataPosition(*this->board.getData(0, c)));
     this->setTween(*this->board.getData(r, c), Vector2D(0.0f, -this->board.getCellSize()), true);
+}
+
+// ropes go on a gem that is already in its cell, so this is called after spawnGems()
+void GemManager::placeRope(Uint8 r, Uint8 c)
+{
+    Gem* pGem = this->board.getGem(r, c);
+    if (pGem == NULL || !isColour(pGem->getType())) return;
+
+    pGem->addRopes(this->board.getCellSize() * 0.95f);
 }
 
 // how long the parts of a gem's path take, in milliseconds

@@ -72,6 +72,7 @@ public:
     void clearSelection();     // forgets a gem that was tapped first
 
     void placeGem(GemType EType, Uint8 r, Uint8 c);
+    void placeRope(Uint8 r, Uint8 c);
     void spawnGems();
     // called by a gem when its tween ends, the board moves on once the last one has
     void onGemAnimationFinished(Gem* pGem);

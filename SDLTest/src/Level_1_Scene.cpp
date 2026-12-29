@@ -87,18 +87,10 @@ void Level_1_Scene::onLoadObjects()
 	GemManager::getInstance()->placeGem(GemType::CRATE_2, 3, 4);
 	GemManager::getInstance()->placeGem(GemType::CRATE_2, 4, 7);
 
-	// temporary: a 5 in a row for Step 6
-	GemManager::getInstance()->placeGem(GemType::YELLOW, 9, 0);
-	GemManager::getInstance()->placeGem(GemType::GREEN, 9, 1);
-	GemManager::getInstance()->placeGem(GemType::YELLOW, 9, 2);
-	GemManager::getInstance()->placeGem(GemType::RED, 8, 0);
-	GemManager::getInstance()->placeGem(GemType::RED, 8, 1);
-	GemManager::getInstance()->placeGem(GemType::BLUE, 8, 2);
-	GemManager::getInstance()->placeGem(GemType::RED, 8, 3);
-	GemManager::getInstance()->placeGem(GemType::RED, 8, 4);
-	GemManager::getInstance()->placeGem(GemType::RED, 7, 2);
-
 	GemManager::getInstance()->spawnGems();
+
+	GemManager::getInstance()->placeRope(6, 2);
+	GemManager::getInstance()->placeRope(6, 6);
 
 	this->loadGUI();
 

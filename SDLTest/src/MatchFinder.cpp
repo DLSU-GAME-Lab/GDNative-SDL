@@ -1,6 +1,7 @@
 #include "MatchFinder.h"
 #include <unordered_set>
 #include <functional>
+#include <algorithm>
 
 // walks one row or column, an empty entry (a gap, a blocked cell, a crate or a bomb) ends the run
 static void scanLine(const std::vector<Gem*>& line, const std::function<void(Gem*)>& addGem)
@@ -59,6 +60,34 @@ static Gem* getMatchableGem(const GemBoard& board, int r, int c)
     return pGem;
 }
 
+// splits the matched gems into groups of one colour that touch each other, so an L or a T is one group
+static void buildGroups(const GemBoard& board, const std::unordered_set<Gem*>& setFound, MatchResult& result)
+{
+    std::unordered_set<Gem*> setDone;
+    for (Gem* pStart : result.gems)
+    {
+        if (!setDone.insert(pStart).second) continue;
+
+        // the group grows while it is walked
+        std::vector<Gem*> group = { pStart };
+        for (size_t i = 0; i < group.size(); ++i)
+        {
+            for (Gem* pNext : board.getAdjacentGems(group[i]->getRow(), group[i]->getCol()))
+            {
+                if (setFound.count(pNext) && pNext->getType() == pStart->getType() && setDone.insert(pNext).second)
+                    group.push_back(pNext);
+            }
+        }
+
+        std::sort(group.begin(), group.end(), [](const Gem* pA, const Gem* pB)
+            {
+                if (pA->getRow() != pB->getRow()) return pA->getRow() < pB->getRow();
+                return pA->getCol() < pB->getCol();
+            });
+        result.groups.push_back(group);
+    }
+}
+
 MatchResult MatchFinder::findMatches(const GemBoard& board)
 {
     MatchResult result;
@@ -92,6 +121,7 @@ MatchResult MatchFinder::findMatches(const GemBoard& board)
         scanLine(line, addGem);
     }
 
+    buildGroups(board, setFound, result);
     return result;
 }
 

@@ -7,6 +7,7 @@ struct MatchResult
 {
     std::vector<Gem*> gems;                      // the gems of every run of 3 or more, each gem once
     std::unordered_map<GemType, int> mapCount;   // how many different gems of each colour
+    std::vector<std::vector<Gem*>> groups;       // the same gems, split into the ones of one colour that touch, top to bottom
 };
 
 // finds the runs of 3 or more gems of one colour, horizontally and vertically

@@ -34,6 +34,7 @@ private:
     Uint64 nMatchStarted;                    // SDL_GetTicks() when the match animation began
     std::vector<BubblePop*> vecBubbles;      // the bubbles of the match animation, made once and reused
     std::vector<Gem*> toRemove;
+    std::vector<FillStep> vecNewPowerups;    // cells that get a powerup once the bubbles are over
     Uint64 nGemNum;
 
     AGameObject* pSelector;
@@ -90,6 +91,7 @@ private:
     bool checkMatches();
     bool checkBombs();
     bool useBooster(Gem* pGem);
+    Gem* pickPowerupSpot(const std::vector<Gem*>& group) const;
     void markForRemoval(Gem* pGem);
     void moveGems();
     void startSwap();

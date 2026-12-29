@@ -441,7 +441,6 @@ void GemManager::setTween(GemData gemData, Vector2D startOffset, bool bounce)
     pTween->play();
 }
 
-// marks the gems of every run of 3 or more for removal
 bool GemManager::checkMatches()
 {
     MatchResult match = MatchFinder::findMatches(this->board);
@@ -449,7 +448,46 @@ bool GemManager::checkMatches()
     for (Gem* pGem : match.gems)
         this->markForRemoval(pGem);
 
+    // 4 or more leave a powerup behind, the cell is noted before the gems are removed
+    for (const std::vector<Gem*>& group : match.groups)
+    {
+        if (group.size() < 4) continue;
+
+        Gem* pSpot = this->pickPowerupSpot(group);
+        this->vecNewPowerups.push_back({ pSpot->getRow(), pSpot->getCol() });
+    }
+
     return !match.gems.empty();
+}
+
+// where the powerup of a group appears
+Gem* GemManager::pickPowerupSpot(const std::vector<Gem*>& group) const
+{
+    // the gem the player moved comes first
+    for (int i = 0; i < 2; i++)
+    {
+        if (pSelected[i] != NULL && std::find(group.begin(), group.end(), pSelected[i]->gem) != group.end())
+            return pSelected[i]->gem;
+    }
+
+    // then the corner of an L or a T
+    for (Gem* pGem : group)
+    {
+        bool bHori = false;
+        bool bVert = false;
+        for (Gem* pOther : group)
+        {
+            int nRowDiff = abs((int)pGem->getRow() - (int)pOther->getRow());
+            int nColDiff = abs((int)pGem->getCol() - (int)pOther->getCol());
+            if (nRowDiff == 0 && nColDiff == 1) bHori = true;
+            if (nColDiff == 0 && nRowDiff == 1) bVert = true;
+        }
+
+        if (bHori && bVert) return pGem;
+    }
+
+    // then the middle of the run
+    return group[group.size() / 2];
 }
 
 bool GemManager::checkBombs()
@@ -823,6 +861,14 @@ void GemManager::broadcastRemoved(GemType EType, int nRemoved)
 // the match animation is over: gems above fall or slide into the gaps and new ones fill what is left
 void GemManager::refillBoard()
 {
+    // the powerups earned by the last matches appear where a gem popped, then fall like any gem
+    for (const FillStep& cell : this->vecNewPowerups)
+    {
+        GemType EType = GemType((int)GemType::BOMB + rand() % 5);
+        this->createGem(EType, cell.r, cell.c, this->board.getCellPosition(cell.r, cell.c, this->pOwner->getPos()));
+    }
+    this->vecNewPowerups.clear();
+
     this->spawnGems();
     this->keepEndScreenOnTop();
 

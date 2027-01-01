@@ -483,6 +483,9 @@
     <ClCompile Include="src\PowerupsGUI.cpp">
       <Filter>GameObject\GUI</Filter>
     </ClCompile>
+    <ClCompile Include="src\InputManager.cpp">
+      <Filter>Singleton</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\Runner.h">
@@ -943,6 +946,9 @@
     </ClInclude>
     <ClInclude Include="include\PowerupsGUI.h">
       <Filter>GameObject\GUI</Filter>
+    </ClInclude>
+    <ClInclude Include="include\InputManager.h">
+      <Filter>Singleton</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

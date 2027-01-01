@@ -6,6 +6,7 @@
 #include "RigLightManager.h"
 #include "GameObjectManager.h"
 #include "SceneManager.h"
+#include "InputManager.h"
 #include "FontManager.h"
 #include "AudioManager.h"
 #include "CameraManager.h"
@@ -93,6 +94,7 @@ void GemHunterMatch::initializeSystems(SDL_Window* pWindow, SDL_Renderer* pRende
 {
 	GameObjectManager::initialize();
 	SceneManager::initialize();
+	InputManager::initialize();
 	TextureManager::initialize(pRenderer);
 	RigManager::initialize();
 	ShaderManager::initialize(pRenderer);
@@ -128,6 +130,7 @@ void GemHunterMatch::destroySystems()
 	RigManager::destroy();      // a rig holds no GPU object; the textures it lists belong to the groups
 	TextureManager::destroy();
 	CameraManager::destroy();
+	InputManager::destroy();
 	SceneManager::destroy();
 	GameObjectManager::destroy();
 	MetricsManager::destroy();
@@ -142,6 +145,17 @@ void GemHunterMatch::onEvent(SDL_Event* pEvent)
 		SDL_Log("Touch event: type=%d, x=%.2f, y=%.2f",
 			pEvent->type, pEvent->tfinger.x, pEvent->tfinger.y);
 	}
+
+	if (pEvent->type == SDL_EVENT_WINDOW_FOCUS_LOST || pEvent->type == SDL_EVENT_WILL_ENTER_BACKGROUND)
+	{
+		InputManager::getInstance()->reset();
+	}
+}
+
+void GemHunterMatch::processEvent(SDL_Event* pEvent)
+{
+	InputManager::getInstance()->processEvents(pEvent);
+	AGame::processEvent(pEvent);
 }
 
 void GemHunterMatch::update(float fDeltaTime)
@@ -149,6 +163,7 @@ void GemHunterMatch::update(float fDeltaTime)
 	GameObjectManager::getInstance()->update(fDeltaTime);
 	AudioManager::getInstance()->update();
 	GameObjectManager::getInstance()->cleanUpDeletedObjects();
+	InputManager::getInstance()->endFrame();
 }
 
 // the loading bar of a scene load that takes a while; nothing is drawn otherwise

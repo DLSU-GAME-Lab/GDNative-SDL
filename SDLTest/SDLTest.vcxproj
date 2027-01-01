@@ -156,6 +156,7 @@
     <ClCompile Include="src\GemHunterMatch.cpp" />
     <ClCompile Include="src\GemManager.cpp" />
     <ClCompile Include="src\GemSwapper.cpp" />
+    <ClCompile Include="src\InputManager.cpp" />
     <ClCompile Include="src\InventoryManager.cpp" />
     <ClCompile Include="src\Level_1_Scene.cpp" />
     <ClCompile Include="src\Level_2_Scene.cpp" />
@@ -338,6 +339,7 @@
     <ClInclude Include="include\GUIUtils.h" />
     <ClInclude Include="include\IAnimatorListener.h" />
     <ClInclude Include="include\IMouseInputListener.h" />
+    <ClInclude Include="include\InputManager.h" />
     <ClInclude Include="include\InspectorScreen.h" />
     <ClInclude Include="include\InventoryManager.h" />
     <ClInclude Include="include\IResourceListener.h" />

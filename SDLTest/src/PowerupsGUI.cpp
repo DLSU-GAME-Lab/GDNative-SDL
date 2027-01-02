@@ -14,9 +14,6 @@
 // how much larger the selected booster is drawn
 static const float SELECTED_SCALE = 1.2f;
 
-// how far a press on a booster can move and still count as a tap (pixels)
-static const float BOOSTER_DRAG_DISTANCE = 40.0f;
-
 PowerupsGUI::PowerupsGUI(std::string strName) : AGameObject(strName)
 {
     this->pDim = NULL;
@@ -115,7 +112,6 @@ void PowerupsGUI::createSlot(int nIndex, const std::string& strID, GemType EPowe
 
     ButtonInput* pInput = new ButtonInput((SpriteRenderer*)pBase->findComponentByName("SpriteRenderer"));
     pBase->attachComponent(pInput);
-    pInput->setSwipeDistance(BOOSTER_DRAG_DISTANCE);
 
     Sprite* pIcon = new Sprite(strID, strTextureKey, Vector2D(0, 0), Vector2D(fIconScale), 0.0f, false);
     GUIUtils::setGUIBotLeft(pIcon, vecPos + iconOffset);
@@ -144,8 +140,6 @@ void PowerupsGUI::select(int nIndex)
     if (nIndex >= 0)
     {
         this->applyScale(nIndex, SELECTED_SCALE);
-        // a gem that was tapped first is forgotten
-        GemManager::getInstance()->clearSelection();
     }
 }
 

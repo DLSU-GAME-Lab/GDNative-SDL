@@ -37,8 +37,6 @@ private:
     std::vector<FillStep> vecNewPowerups;    // cells that get a powerup once the bubbles are over
     Uint64 nGemNum;
 
-    AGameObject* pSelector;
-
     bool bSpawnCratesAuto;
     bool bSpawnBombsAuto;
 
@@ -64,13 +62,11 @@ public:
     static void cancelPrefetch();
     static void loadGUI();
 
-    void setSelected(Gem* pGem);
     void swipeGem(Gem* pGem, int nRowStep, int nColStep);
     bool applyBooster(Gem* pGem);   // true if a selected booster used the touch
     float getSwipeDistance() const;
     int getCrateCount() const;
     bool isBusy() const;       // true while anything is moving or being matched
-    void clearSelection();     // forgets a gem that was tapped first
 
     void placeGem(GemType EType, Uint8 r, Uint8 c);
     void placeRope(Uint8 r, Uint8 c);

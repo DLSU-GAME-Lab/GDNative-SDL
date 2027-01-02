@@ -104,8 +104,6 @@ static ResourceGroup& getResources()
 		resources.addTexture("Large_Bomb.png", "Large_Bomb");
         resources.addTexture("Sprite_Heart.png", "Heart");
 
-
-        resources.addTexture("Square.png", "Selector");
         resources.addTextureWithMaps("gems/Sprite_YellowItem.png", "Yellow");
         resources.addTextureWithMaps("gems/Sprite_BlueItem.png", "Blue");
         resources.addTextureWithMaps("gems/Sprite_GreenItem.png", "Green");
@@ -258,54 +256,6 @@ void GemManager::loadGUI()
 
 }
 
-// user selected a gem; handle selection, swapping, checking, and chain reactions
-void GemManager::setSelected(Gem* pGem)
-{
-    // no gem input while the shop is open
-    if (StoreManager::getInstance()->isShopOpen()) return;
-    if (this->isBusy()) return;
-
-    // a selected booster is applied to the tapped gem instead of selecting it
-    if (this->useBooster(pGem)) return;
-    if (pGem->isLocked()) return;
-
-    if (this->pSelected[0] == NULL)
-    {
-        // first selection
-        this->pSelected[0] = this->board.getDataFromGem(pGem);
-        this->pSelector->setEnabled(true);
-        this->pSelector->setLocalPos(pGem->getPos());
-        return;
-    }
-
-    // second selection: avoid double-selecting same gem
-    if (this->pSelected[1] == NULL && this->pSelected[0]->gem != pGem)
-    {
-        this->pSelected[1] = this->board.getDataFromGem(pGem);
-
-        // ensure they are adjacent (distance check)
-        Vector2D pos0 = getGemDataPosition(*this->pSelected[0]);
-        Vector2D pos1 = getGemDataPosition(*this->pSelected[1]);
-        if ((pos0 - pos1).SqrMagnitude() <= this->board.getCellSize() * this->board.getCellSize())
-        {
-            // perform swap (swap obj pointers and update positions)
-            this->startSwap();
-        }
-        else
-        {
-            this->pSelected[0] = NULL;
-            this->pSelected[1] = NULL;
-        }
-        this->pSelector->setEnabled(false);
-    }
-    else
-    {
-        // deselect if same gem clicked twice
-        this->pSelected[0] = NULL;
-        this->pSelector->setEnabled(false);
-    }
-}
-
 // why a swipe did nothing, for debugging (debugSwipe in Settings.h)
 static void logSwipeIgnored(const char* strReason)
 {
@@ -336,8 +286,6 @@ void GemManager::swipeGem(Gem* pGem, int nRowStep, int nColStep)
 
     if (debugSwipe) SDL_Log("[Swipe] swapping (%d, %d) with (%d, %d)", (int)pFrom->r, (int)pFrom->c, nRow, nCol);
 
-    // a gem that was tapped first is forgotten
-    this->pSelector->setEnabled(false);
     this->pSelected[0] = pFrom;
     this->pSelected[1] = this->board.getData(nRow, nCol);
 
@@ -347,13 +295,6 @@ void GemManager::swipeGem(Gem* pGem, int nRowStep, int nColStep)
 bool GemManager::isBusy() const
 {
     return this->EState != BoardState::IDLE || !this->setAnimating.empty();
-}
-
-void GemManager::clearSelection()
-{
-    this->pSelected[0] = NULL;
-    this->pSelected[1] = NULL;
-    this->pSelector->setEnabled(false);
 }
 
 bool GemManager::applyBooster(Gem* pGem)
@@ -1050,10 +991,6 @@ GemManager::GemManager(Uint8 w, Uint8 h, float fGemSize, float fGemScale) : ACom
     this->nGemNum = 0;
     this->bSpawnCratesAuto = false;
     this->bSpawnBombsAuto = false;
-    this->pSelector = new Sprite("Selector", "Selector", Vector2D(0.0f), Vector2D(0.12f));
-    this->pSelector->setIsScreenObject(true);
-    this->pSelector->setEnabled(false);
-    GameObjectManager::getInstance()->addObject(this->pSelector);
     this->nMatchStarted = 0;
     this->createBubblePool();
 }

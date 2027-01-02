@@ -83,6 +83,7 @@ void InputManager::processEvents(SDL_Event* e)
     case SDL_EVENT_FINGER_UP:
     case SDL_EVENT_FINGER_CANCELED:
     {
+        if (e->type == SDL_EVENT_FINGER_UP) frameReleases.push_back(e->tfinger);
         activeTouchMap.erase(e->tfinger.fingerID);
         if (debugTouches) {
             SDL_Log("[InputManager] Finger up/canceled: ID=%" SDL_PRIu64, e->tfinger.fingerID);
@@ -93,7 +94,7 @@ void InputManager::processEvents(SDL_Event* e)
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     {
         // skip mouse events that SDL creates from touches
-        if (e->button.which == SDL_TOUCH_MOUSEID || e->button.button != SDL_BUTTON_LEFT) break;
+        if (isTouchMouse(e->button.which) || e->button.button != SDL_BUTTON_LEFT) break;
         setMousePointer(e->button.x, e->button.y);
         if (isFingerActive(MOUSE_POINTER_ID)) framePresses.push_back(activeTouchMap[MOUSE_POINTER_ID]);
         break;
@@ -102,14 +103,21 @@ void InputManager::processEvents(SDL_Event* e)
     case SDL_EVENT_MOUSE_MOTION:
     {
         // only follow the mouse while the left button is held
-        if (e->motion.which == SDL_TOUCH_MOUSEID || !isFingerActive(MOUSE_POINTER_ID)) break;
+        if (isTouchMouse(e->motion.which) || !isFingerActive(MOUSE_POINTER_ID)) break;
         setMousePointer(e->motion.x, e->motion.y);
         break;
     }
 
     case SDL_EVENT_MOUSE_BUTTON_UP:
     {
-        if (e->button.which == SDL_TOUCH_MOUSEID || e->button.button != SDL_BUTTON_LEFT) break;
+        if (isTouchMouse(e->button.which) || e->button.button != SDL_BUTTON_LEFT) break;
+
+        if (isFingerActive(MOUSE_POINTER_ID))
+        {
+            setMousePointer(e->button.x, e->button.y);
+            frameReleases.push_back(activeTouchMap[MOUSE_POINTER_ID]);
+        }
+
         activeTouchMap.erase(MOUSE_POINTER_ID);
         break;
     }
@@ -216,9 +224,50 @@ bool InputManager::isAnyPressInRect(SDL_FRect fRect, Uint64* pFingerId) const
     return false;
 }
 
+bool InputManager::getPressPosition(Uint64 fingerId, float& outX, float& outY) const
+{
+    for (const auto& press : framePresses)
+    {
+        if (press.fingerID != fingerId) continue;
+
+        Vector2D windowPos = rawToScreenPosition(press.x, press.y);
+        outX = windowPos.x;
+        outY = windowPos.y;
+        return true;
+    }
+
+    return false;
+}
+
+bool InputManager::getReleasePosition(Uint64 fingerId, float& outX, float& outY) const
+{
+    for (const auto& release : frameReleases)
+    {
+        if (release.fingerID != fingerId) continue;
+
+        Vector2D windowPos = rawToScreenPosition(release.x, release.y);
+        outX = windowPos.x;
+        outY = windowPos.y;
+        return true;
+    }
+
+    return false;
+}
+
+bool InputManager::isTouchMouse(SDL_MouseID which) const
+{
+    if (which != SDL_TOUCH_MOUSEID) return false;
+
+    // without a touch device it is a real mouse reported as touch (a touchpad, a remote desktop)
+    int count = 0;
+    SDL_free(SDL_GetTouchDevices(&count));
+    return count > 0;
+}
+
 void InputManager::endFrame()
 {
     framePresses.clear();
+    frameReleases.clear();
     frameKeySet.clear();
 }
 

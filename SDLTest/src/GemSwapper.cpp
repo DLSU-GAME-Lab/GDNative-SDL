@@ -1,7 +1,7 @@
 #include "GemSwapper.h"
 #include "GemManager.h"
 
-GemSwapper::GemSwapper(ButtonInput* pInput) : AComponent("GemSwapper", ComponentType::SCRIPT)
+GemSwapper::GemSwapper(SwipeInput* pInput) : AComponent("GemSwapper", ComponentType::SCRIPT)
 {
 	this->pInput = pInput;
 }
@@ -18,18 +18,19 @@ void GemSwapper::onAttach()
 
 void GemSwapper::perform()
 {
-	Vector2D vecSwipe;
-	if (pInput->consumeSwipe(vecSwipe))
+	Gem* pGem = (Gem*)this->pOwner;
+
+	// while a booster is selected, touching a gem uses it right away
+	if (pInput->consumePress() && GemManager::getInstance()->applyBooster(pGem))
 	{
-		// a swipe swaps the gem with its neighbour in that direction, it is not a tap
-		pInput->setClicked(false);
-		GemManager::getInstance()->swipeGem((Gem*)this->pOwner, (int)vecSwipe.y, (int)vecSwipe.x);
+		pInput->cancel();
 		return;
 	}
 
-	if (pInput->getClicked())
+	Vector2D vecSwipe;
+	if (pInput->consumeSwipe(vecSwipe))
 	{
-		pInput->setClicked(false);
-		GemManager::getInstance()->setSelected((Gem*)this->pOwner);
+		// a swipe swaps the gem with its neighbour in that direction
+		GemManager::getInstance()->swipeGem(pGem, (int)vecSwipe.y, (int)vecSwipe.x);
 	}
 }

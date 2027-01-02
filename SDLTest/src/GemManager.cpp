@@ -356,6 +356,13 @@ void GemManager::clearSelection()
     this->pSelector->setEnabled(false);
 }
 
+bool GemManager::applyBooster(Gem* pGem)
+{
+    // no gem input while the shop is open or while anything is moving
+    if (StoreManager::getInstance()->isShopOpen() || this->isBusy()) return false;
+    return this->useBooster(pGem);
+}
+
 // applies the selected booster at the gem, returns false when no booster is selected
 bool GemManager::useBooster(Gem* pGem)
 {

@@ -66,6 +66,7 @@ public:
 
     void setSelected(Gem* pGem);
     void swipeGem(Gem* pGem, int nRowStep, int nColStep);
+    bool applyBooster(Gem* pGem);   // true if a selected booster used the touch
     float getSwipeDistance() const;
     int getCrateCount() const;
     bool isBusy() const;       // true while anything is moving or being matched

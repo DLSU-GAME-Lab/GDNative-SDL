@@ -244,6 +244,7 @@
     <ClCompile Include="src\StoreGUI.cpp" />
     <ClCompile Include="src\StoreItem.cpp" />
     <ClCompile Include="src\StringUtils.cpp" />
+    <ClCompile Include="src\SwipeInput.cpp" />
     <ClCompile Include="src\Text.cpp" />
     <ClCompile Include="src\TextCache.cpp" />
     <ClCompile Include="src\TextCacheTest.cpp" />
@@ -391,6 +392,7 @@
     <ClInclude Include="include\StoreGUI.h" />
     <ClInclude Include="include\StoreItem.h" />
     <ClInclude Include="include\StringUtils.h" />
+    <ClInclude Include="include\SwipeInput.h" />
     <ClInclude Include="include\Text.h" />
     <ClInclude Include="include\TextCache.h" />
     <ClInclude Include="include\TextRenderer.h" />

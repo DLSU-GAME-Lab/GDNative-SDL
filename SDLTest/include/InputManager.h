@@ -26,6 +26,7 @@ private:
     KeySet activeKeySet;
     KeySet frameKeySet; // keys pressed this frame
     std::vector<SDL_TouchFingerEvent> framePresses; // presses that started this frame
+    std::vector<SDL_TouchFingerEvent> frameReleases; // releases of this frame
 
     /* * * * * * * * * * * * * * * * * * * * *
      *       SINGLETON-RELATED CONTENT       *
@@ -73,10 +74,13 @@ public:
     bool isAnyFingerInRect(SDL_FRect fRect, Uint64& fingerId) const;
     bool isAnyPressInRect(SDL_FRect fRect, Uint64* pFingerId = nullptr) const;
     std::vector<SDL_TouchFingerEvent> getActiveTouches() const;
+    bool getPressPosition(Uint64 fingerId, float& outX, float& outY) const;
+    bool getReleasePosition(Uint64 fingerId, float& outX, float& outY) const;
 
 private:
     Vector2D rawToScreenPosition(float x, float y) const;
     void setMousePointer(float windowX, float windowY);
+    bool isTouchMouse(SDL_MouseID which) const;
     float toLogicalX(float normalizedX) const;
     float toLogicalY(float normalizedY) const;
 };

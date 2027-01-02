@@ -486,6 +486,9 @@
     <ClCompile Include="src\InputManager.cpp">
       <Filter>Singleton</Filter>
     </ClCompile>
+    <ClCompile Include="src\SwipeInput.cpp">
+      <Filter>Component\Input</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\Runner.h">
@@ -949,6 +952,9 @@
     </ClInclude>
     <ClInclude Include="include\InputManager.h">
       <Filter>Singleton</Filter>
+    </ClInclude>
+    <ClInclude Include="include\SwipeInput.h">
+      <Filter>Component\Input</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

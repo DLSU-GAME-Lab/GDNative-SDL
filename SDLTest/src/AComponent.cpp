@@ -1,5 +1,3 @@
-#pragma once
-
 #include "AComponent.h"
 #include "AGameObject.h"
 
@@ -9,6 +7,7 @@ AComponent::AComponent(std::string strName, ComponentType EType)
     this->pOwner = NULL;
     this->EType = EType;
     this->bEnabled = true;
+	this->fDeltaTime = 0.0f;
 }
 
 AComponent::~AComponent()
@@ -44,7 +43,7 @@ void AComponent::setEnabled(bool bEnabled)
 
 bool AComponent::getEnabled() const
 {
-    return this->bEnabled || this->pOwner->getEnabled();
+    return this->bEnabled && this->pOwner->getEnabled();
 }
 
 AGameObject* AComponent::getOwner() const

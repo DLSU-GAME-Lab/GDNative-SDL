@@ -5,6 +5,7 @@
 #include "TextureManager.h"
 #include "SpriteRenderer.h"
 #include "Sprite.h"
+#include "SwipeInput.h"
 #include <cstdlib>
 
 // texture key of a gem type, crates show State_3..1 (CRATE_0..2) as they take damage
@@ -50,7 +51,7 @@ void Gem::initialize()
 	this->pSprite = pRenderer;
 	this->attachComponent(pRenderer);
 
-	ButtonInput* pInput = new ButtonInput(pRenderer);
+	SwipeInput* pInput = new SwipeInput(pRenderer, GemManager::getInstance()->getSwipeDistance());
 	this->attachComponent(pInput);
 
 	GemSwapper* pSwapper = new GemSwapper(pInput);

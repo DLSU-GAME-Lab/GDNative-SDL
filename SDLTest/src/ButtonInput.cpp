@@ -52,92 +52,42 @@ void ButtonInput::onAttach()
 
 void ButtonInput::perform()
 {
-    // a button that reads swipes follows a touch through its finger events, so the mouse events SDL adds
-    // for the same touch are left out
-    if (this->fSwipeDistance > 0.0f)
-    {
-        if (this->isFingerEvent())
-        {
-            this->bFingerSeen = true;
-            this->nLastFingerTicks = SDL_GetTicks();
-        }
-        else if (this->isTouchMouseEvent())
-        {
-            static int nDropped = 0;
-            if (debugSwipe && nDropped++ < 3) SDL_Log("[Swipe] a mouse event that comes with a touch was left out");
-            return;
-        }
-    }
+	// a button follows a touch through its finger events, so the mouse events SDL adds
+// for the same touch are left out, and so are the touch events SDL adds for a mouse
+	if (this->isFingerEvent())
+	{
+		if (eEvent->tfinger.touchID == SDL_MOUSE_TOUCHID) return;
+		this->bFingerSeen = true;
+		this->nLastFingerTicks = SDL_GetTicks();
+	}
+	else if (this->isTouchMouseEvent())
+	{
+		static int nDropped = 0;
+		if (debugSwipe && nDropped++ < 3) SDL_Log("[Swipe] a mouse event that comes with a touch was left out");
+		return;
+	}
 
-    Vector2D inputPos;
-    bool hasInput = false;
-    Uint8 button = SDL_BUTTON_LEFT; // default for touch
+	Uint8 button = SDL_BUTTON_LEFT; // default for touch
 
-    // Handle mouse events (for desktop testing)
-    if (eEvent->type == SDL_EVENT_MOUSE_MOTION)
-    {
-        inputPos = Vector2D(eEvent->motion.x, eEvent->motion.y);
-        hasInput = true;
-        this->onMouseHovered(inputPos);
-    }
-    else if (eEvent->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
-             eEvent->type == SDL_EVENT_MOUSE_BUTTON_UP)
-    {
-        inputPos = Vector2D(eEvent->button.x, eEvent->button.y);
-        button = eEvent->button.button;
-        hasInput = true;
-    }
-        // Handle touch events (for Android)
-    else if (eEvent->type == SDL_EVENT_FINGER_MOTION)
-    {
-        // Convert normalized coordinates (0.0-1.0) to logical coordinates
-        Vector2D windowSize = CameraManager::getInstance()->getWindowSize();
-        Vector2D offset = CameraManager::getInstance()->getLetterboxOffset();
-        Vector2D size = CameraManager::getInstance()->getLetterboxScale();
-        Vector2D physical = CameraManager::getInstance()->getActualWindowSize();
+	switch (eEvent->type)
+	{
+	case SDL_EVENT_MOUSE_BUTTON_DOWN:
+	case SDL_EVENT_MOUSE_BUTTON_UP:
+		button = eEvent->button.button;
+		break;
 
-        float physX = eEvent->tfinger.x * physical.x;
-        float physY = eEvent->tfinger.y * physical.y;
+	case SDL_EVENT_MOUSE_MOTION:
+	case SDL_EVENT_FINGER_MOTION:
+	case SDL_EVENT_FINGER_DOWN:
+	case SDL_EVENT_FINGER_UP:
+		break;
 
-        float logicalX = (physX - offset.x) / size.x * windowSize.x;
-        float logicalY = (physY - offset.y) / size.y * windowSize.y;
+	default:
+		return;
+	}
 
-        inputPos = Vector2D(logicalX, logicalY);
-        hasInput = true;
-        this->onMouseHovered(inputPos);
-                SDL_Log("Contains check - finger:(%.1f,%.1f) rect:(%.1f,%.1f,%.1f,%.1f)",
-            inputPos.x, inputPos.y,
-            this->pSprite->getRect().x,
-            this->pSprite->getRect().y,
-            this->pSprite->getRect().w,
-            this->pSprite->getRect().h);
-    }
-    else if (eEvent->type == SDL_EVENT_FINGER_DOWN ||
-             eEvent->type == SDL_EVENT_FINGER_UP)
-    {
-        // Convert normalized coordinates (0.0-1.0) to logical coordinates
-        Vector2D windowSize = CameraManager::getInstance()->getWindowSize();
-        Vector2D offset = CameraManager::getInstance()->getLetterboxOffset();
-        Vector2D size = CameraManager::getInstance()->getLetterboxScale();
-        Vector2D physical = CameraManager::getInstance()->getActualWindowSize();
-
-        float physX = eEvent->tfinger.x * physical.x;
-        float physY = eEvent->tfinger.y * physical.y;
-
-        float logicalX = (physX - offset.x) / size.x * windowSize.x;
-        float logicalY = (physY - offset.y) / size.y * windowSize.y;
-
-        inputPos = Vector2D(logicalX, logicalY);
-        hasInput = true;
-        SDL_Log("Contains check - finger:(%.1f,%.1f) rect:(%.1f,%.1f,%.1f,%.1f)",
-            inputPos.x, inputPos.y,
-            this->pSprite->getRect().x,
-            this->pSprite->getRect().y,
-            this->pSprite->getRect().w,
-            this->pSprite->getRect().h);
-    }
-
-    if (!hasInput) return;
+	// Use logical coords converted by AGeneralInput
+	const Vector2D inputPos(this->logicalX, this->logicalY);
 
     if (this->fSwipeDistance > 0.0f)
     {
@@ -322,7 +272,12 @@ bool ButtonInput::isTouchMouseEvent() const
 		eEvent->type == SDL_EVENT_MOUSE_BUTTON_UP)
 		bTouch = eEvent->button.which == SDL_TOUCH_MOUSEID;
 
-	return bTouch && this->bFingerSeen && SDL_GetTicks() - this->nLastFingerTicks < 1000;
+	if (!bTouch) return false;
+
+	// without a touch device it is a real mouse reported as touch (a touchpad, a remote desktop)
+	int nDevices = 0;
+	SDL_free(SDL_GetTouchDevices(&nDevices));
+	return nDevices > 0;
 }
 
 void ButtonInput::onMouseHovered(Vector2D mousePos)
